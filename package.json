@@ -4,6 +4,12 @@
     "directories": {
       "output": "dist"
     },
+    "extraResources": [
+      {
+        "from": "build/sysaudio",
+        "to": "sysaudio"
+      }
+    ],
     "dmg": {
       "contents": [
         {
@@ -41,7 +47,9 @@
       ],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Friday uses your microphone to transcribe conversations you start it for.",
-        "NSScreenCaptureUsageDescription": "Friday captures a screenshot only when you press Capture screen, so it can answer from what is on screen."
+        "NSScreenCaptureUsageDescription": "Friday captures a screenshot only when you press Capture screen, so it can answer from what is on screen.",
+        "NSCalendarsUsageDescription": "Friday reads your calendar so it can show your upcoming meetings.",
+        "NSCalendarsFullAccessUsageDescription": "Friday reads your calendar so it can show your upcoming meetings and help you prepare for them."
       },
       "icon": "build/icon.png"
     },
@@ -62,12 +70,14 @@
   "private": true,
   "scripts": {
     "check": "node --check src/main/main.js && node --check src/main/update.js && node --check src/main/llm.js && node --check src/main/stt.js && node --check src/main/stt-stream.js && node --check src/main/usage.js && node --check src/main/models.js && node --check src/main/store.js && node --check src/preload/preload.js && node --check src/renderer/control.js && node --check src/renderer/overlay.js && node --check src/prompts/prompts.js",
+    "build:sysaudio": "bash scripts/build-sysaudio.sh",
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac dmg zip",
     "dist:mac:dir": "electron-builder --mac dir",
+    "predist:mac:dir": "npm run build:sysaudio",
     "start": "electron ."
   },
-  "version": "0.5.4",
+  "version": "0.6.0",
   "dependencies": {
     "ws": "^8.18.0"
   }

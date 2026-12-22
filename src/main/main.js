@@ -3,6 +3,8 @@
 // separate overlay. The overlay sets content protection so it is excluded
 // from screen shares on macOS and Windows (not Linux).
 const { app, BrowserWindow, globalShortcut, ipcMain, desktopCapturer, screen } = require("electron");
+const { spawn } = require("child_process");
+const fs = require("fs");
 const path = require("path");
 const store = require("./store");
 const llm = require("./llm");
@@ -135,25 +137,135 @@ app.whenReady().then(() => {
     return text;
   });
   let dgStream = null;
+  let sysStream = null;
+  let sysProcess = null;
   let dgKeepAlive = null;
+  let sysAudioErrorSent = false;
+
+  const sendSttResult = (r) => {
+    if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttResult", r);
+  };
+  const sendSttError = (m) => {
+    if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttError", m);
+  };
+  const sendSystemAudioError = (detail) => {
+    if (sysAudioErrorSent) return;
+    sysAudioErrorSent = true;
+    const clean = String(detail || "unknown error").replace(/\s+/g, " ").trim();
+    sendSttError("System audio unavailable: " + clean);
+  };
+  const sysAudioHelperPath = () => app.isPackaged
+    ? path.join(process.resourcesPath, "sysaudio")
+    : path.join(__dirname, "..", "..", "build", "sysaudio");
+
   const stopStream = () => {
     if (dgKeepAlive) { clearInterval(dgKeepAlive); dgKeepAlive = null; }
+    if (sysProcess) {
+      const proc = sysProcess;
+      sysProcess = null;
+      try { proc.kill("SIGTERM"); } catch {}
+    }
+    if (sysStream) { sysStream.close(); sysStream = null; }
     if (dgStream) { dgStream.close(); dgStream = null; }
   };
+
+  const startSystemAudio = (key) => {
+    if (!settings || settings.captureSystemAudio === false) return;
+    sysAudioErrorSent = false;
+    const helperPath = sysAudioHelperPath();
+    if (!fs.existsSync(helperPath)) {
+      sendSystemAudioError("capture helper not found at " + helperPath);
+      return;
+    }
+
+    sysStream = new DeepgramStream(key, {
+      speaker: "them",
+      onResult: sendSttResult,
+      onError: sendSttError
+    });
+    sysStream.connect();
+
+    let stderrText = "";
+    let proc = null;
+    try {
+      proc = spawn(helperPath, [], { stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      sendSystemAudioError(err.message);
+      if (sysStream) { sysStream.close(); sysStream = null; }
+      return;
+    }
+    sysProcess = proc;
+
+    proc.stdout.on("data", (chunk) => {
+      if (sysProcess === proc && sysStream) sysStream.send(chunk);
+    });
+    proc.stderr.on("data", (chunk) => {
+      stderrText = (stderrText + chunk.toString()).slice(-2000);
+    });
+    proc.on("error", (err) => {
+      if (sysProcess === proc) sysProcess = null;
+      sendSystemAudioError(err.message);
+    });
+    proc.on("exit", (code, signal) => {
+      if (sysProcess === proc) sysProcess = null;
+      if (code === 0 || signal === "SIGTERM") return;
+      const lines = stderrText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const detail = lines.length ? lines[lines.length - 1] : ("helper exited with code " + code);
+      sendSystemAudioError(detail.replace(/^sysaudio:\s*/, ""));
+    });
+  };
+
   ipcMain.handle("ga:sttStart", () => {
     const key = store.getKey(settings, "deepgram");
     if (!key) throw new Error("No Deepgram key set for transcription");
     stopStream();
     dgStream = new DeepgramStream(key, {
-      onResult: (r) => { if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttResult", r); },
-      onError: (m) => { if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttError", m); }
+      speaker: "you",
+      onResult: sendSttResult,
+      onError: sendSttError
     });
     dgStream.connect();
-    dgKeepAlive = setInterval(() => { if (dgStream) dgStream.keepAlive(); }, 5000);
+    startSystemAudio(key);
+    dgKeepAlive = setInterval(() => {
+      if (dgStream) dgStream.keepAlive();
+      if (sysStream) sysStream.keepAlive();
+    }, 5000);
     return true;
   });
   ipcMain.on("ga:sttAudio", (_e, buf) => { if (dgStream && buf) dgStream.send(Buffer.from(buf)); });
   ipcMain.handle("ga:sttStop", () => { stopStream(); return true; });
+  ipcMain.handle("ga:getCalendar", async () => {
+    const helperPath = sysAudioHelperPath();
+    if (!fs.existsSync(helperPath)) {
+      return { error: "Calendar helper not found at " + helperPath };
+    }
+    return new Promise((resolve) => {
+      let stdout = "";
+      let stderr = "";
+      let proc = null;
+      try {
+        proc = spawn(helperPath, ["calendar"], { stdio: ["ignore", "pipe", "pipe"] });
+      } catch (err) {
+        resolve({ error: err.message });
+        return;
+      }
+      proc.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+      proc.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-2000); });
+      proc.on("error", (err) => resolve({ error: err.message }));
+      proc.on("close", (code) => {
+        let parsed = null;
+        try { parsed = JSON.parse(stdout.trim()); } catch {}
+        if (Array.isArray(parsed)) { resolve({ events: parsed }); return; }
+        if (parsed && typeof parsed.error === "string") { resolve({ error: parsed.error }); return; }
+        if (code !== 0) {
+          const detail = stderr.replace(/\s+/g, " ").trim();
+          resolve({ error: detail || ("Calendar helper exited with code " + code) });
+          return;
+        }
+        resolve({ error: "Calendar helper returned unreadable output." });
+      });
+    });
+  });
   ipcMain.handle("ga:action", async (_e, { action, transcript, extra }) => runAction(action, transcript, extra));
   ipcMain.handle("ga:screenshot", async () => captureScreenshot());
   ipcMain.handle("ga:screenMode", async (_e, on) => {

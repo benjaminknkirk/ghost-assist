@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("ghost", {
   checkUpdate: () => ipcRenderer.invoke("ga:checkUpdate"),
   getUsage: () => ipcRenderer.invoke("ga:usage"),
   listModels: (provider) => ipcRenderer.invoke("ga:listModels", provider),
+  getCalendar: () => ipcRenderer.invoke("ga:getCalendar"),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),

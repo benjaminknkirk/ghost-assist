@@ -232,20 +232,15 @@
     </div>
 
     <div class="pane" id="pane-calendar">
-      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span></div>
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Calendar</span></div>
       <div class="hero">
         <div class="big cal">&#128197;</div>
         <h1>Calendar</h1>
-        <p>Connect your calendar to see upcoming meetings and get reminders before they start.</p>
+        <p>Your Mac Calendar, read on this Mac through EventKit. Nothing leaves the machine.</p>
       </div>
-      <div class="card">
-        <div class="rowline">
-          <span class="ric" style="background:#2F7FD0;font-weight:700">21</span>
-          <div class="grow"><div class="t">benjaminknkirk@gmail.com</div><div class="d">Google Calendar</div></div>
-          <button class="btn" id="manageCalBtn">Manage</button>
-        </div>
-      </div>
-      <p class="muted" style="margin-top:14px">Shown for parity with Cluely. Friday does not read your calendar yet, Manage opens Google Calendar in your browser.</p>
+      <p class="muted" id="calendarStatus">Open this pane to load the next 7 days.</p>
+      <div id="calendarList"></div>
+      <div class="btnrow"><button class="btn" id="calendarRefreshBtn">Refresh</button></div>
     </div>
 
     <div class="pane wide" id="pane-modes">
@@ -378,6 +373,11 @@
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Hear the other side<span class="lm">v0.6.0 · December 22, 2026</span></div>
+        <div class="ls">Friday hears both sides of the call, and your week at a glance.</div>
+        <ul><li>A tiny ScreenCaptureKit helper, built with the app, captures macOS system audio during Deepgram sessions, no BlackHole routing needed</li><li>System audio streams to Deepgram as Them, next to your mic as You, in the transcript and the bar</li><li>Turn it off any time with the system audio toggle in the Session pane</li><li>The same helper reads your Mac Calendar through EventKit, so the Calendar pane now shows today and the next 7 days</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Model dropdown<span class="lm">v0.5.4 · December 22, 2026</span></div>
         <div class="ls">Pick a model instead of typing its name.</div>
         <ul><li>The Model field is now a dropdown filled from the active provider, using your saved key</li><li>Switching providers reloads the list, so you only see models that key can use</li><li>Your saved model stays selectable even if the provider stops listing it</li></ul>
@@ -433,11 +433,15 @@
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Session</span></div>
       <div class="card">
         <div class="rowline">
-          <div class="grow"><div class="t">Microphone</div><div class="d">For the other side of a call, route system audio in with BlackHole, see the README.</div></div>
+          <div class="grow"><div class="t">Microphone</div><div class="d">Your voice, transcribed as You.</div></div>
           <button class="btn primary" id="startBtn">Start listening</button>
           <button class="btn" id="pauseBtn">Pause / Resume</button>
           <button class="btn" id="stopBtn">Stop</button>
           <span id="listenTimer"><span class="recdot"></span><span id="listenClock">0:00</span></span>
+        </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Hear the other side (system audio)</div><div class="d">Capture macOS system audio during Deepgram sessions and transcribe it as Them. The first use may ask for Screen &amp; System Audio Recording permission.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglSysAudio" checked><span class="track"></span></label>
         </div>
       </div>
       <h2 class="section">Live transcript</h2>

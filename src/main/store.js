@@ -12,6 +12,7 @@ const DEFAULTS = {
   context: "",
   customInstructions: "",
   autoSuggest: false,
+  captureSystemAudio: true,
   openAtLogin: false,
   meetingNotifications: true,
   undetectable: true,

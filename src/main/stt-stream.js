@@ -6,10 +6,11 @@
 const WebSocket = require("ws");
 
 class DeepgramStream {
-  constructor(key, { onResult, onError }) {
+  constructor(key, { onResult, onError, speaker = "you" }) {
     this.key = key;
     this.onResult = onResult || (() => {});
     this.onError = onError || (() => {});
+    this.speaker = speaker || "you";
     this.ws = null;
   }
 
@@ -36,7 +37,12 @@ class DeepgramStream {
       const alt = msg.channel && msg.channel.alternatives && msg.channel.alternatives[0];
       const text = ((alt && alt.transcript) || "").trim();
       if (!text) return;
-      this.onResult({ text, isFinal: Boolean(msg.is_final), speechFinal: Boolean(msg.speech_final) });
+      this.onResult({
+        text,
+        isFinal: Boolean(msg.is_final),
+        speechFinal: Boolean(msg.speech_final),
+        speaker: this.speaker
+      });
     });
     ws.on("error", (err) => this.onError("Deepgram stream error: " + err.message));
     ws.on("unexpected-response", (_req, res) => {

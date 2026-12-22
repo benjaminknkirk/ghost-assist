@@ -19,6 +19,7 @@ function goToPane(name) {
   const pane = $("pane-" + name);
   if (pane) pane.classList.add("active");
   if (name === "usage") loadUsage(false);
+  if (name === "calendar") loadCalendar(false);
 }
 document.querySelectorAll(".nav").forEach(nav => nav.addEventListener("click", () => goToPane(nav.dataset.pane)));
 $("profileRow").addEventListener("click", () => goToPane("account"));
@@ -42,6 +43,93 @@ async function loadUsage(force) {
   }
 }
 $("usageRefreshBtn").addEventListener("click", () => loadUsage(true));
+
+// ---------- Calendar ----------
+// Events come from the Mac Calendar app through the native helper
+// (EventKit). The main process runs it; this pane only renders.
+let calendarLoaded = false;
+function calendarEventRow(ev) {
+  const start = new Date(ev.startISO);
+  const end = new Date(ev.endISO);
+  const card = document.createElement("div");
+  card.className = "card";
+  card.style.marginBottom = "12px";
+  const row = document.createElement("div");
+  row.className = "rowline";
+  const grow = document.createElement("div");
+  grow.className = "grow";
+  const title = document.createElement("div");
+  title.className = "t";
+  title.textContent = ev.title || "Untitled event";
+  grow.appendChild(title);
+  const when = document.createElement("div");
+  when.className = "d";
+  if (ev.allDay) {
+    when.textContent = "All day · " + start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  } else {
+    const day = start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    const from = start.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const to = end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    when.textContent = day + " · " + from + " - " + to;
+  }
+  grow.appendChild(when);
+  const meta = document.createElement("div");
+  meta.className = "d";
+  meta.textContent = ev.location ? (ev.calendar + " · " + ev.location) : ev.calendar;
+  grow.appendChild(meta);
+  row.appendChild(grow);
+  card.appendChild(row);
+  return card;
+}
+function calendarGroup(heading, events) {
+  const wrap = document.createElement("div");
+  const h = document.createElement("h2");
+  h.className = "section";
+  h.textContent = heading;
+  wrap.appendChild(h);
+  if (!events.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = heading === "Today" ? "Nothing left today." : "Nothing coming up.";
+    wrap.appendChild(p);
+  }
+  for (const ev of events) wrap.appendChild(calendarEventRow(ev));
+  return wrap;
+}
+async function loadCalendar(force) {
+  if (calendarLoaded && !force) return;
+  calendarLoaded = true;
+  const list = $("calendarList");
+  const status = $("calendarStatus");
+  list.innerHTML = "";
+  status.textContent = "Loading your calendar...";
+  let result = null;
+  try { result = await window.ghost.getCalendar(); } catch (e) { result = { error: e.message }; }
+  if (!result || result.error) {
+    status.textContent = ((result && result.error) || "Calendar could not be read.") +
+      " Access is granted in System Settings under Privacy and Security, Calendars.";
+    return;
+  }
+  const events = Array.isArray(result.events) ? result.events : [];
+  if (!events.length) {
+    status.textContent = "No events in the next 7 days.";
+    return;
+  }
+  const now = new Date();
+  const today = [];
+  const upcoming = [];
+  for (const ev of events) {
+    const start = new Date(ev.startISO);
+    const end = new Date(ev.endISO);
+    const isToday = start.toDateString() === now.toDateString() || (start <= now && end >= now);
+    (isToday ? today : upcoming).push(ev);
+  }
+  list.appendChild(calendarGroup("Today", today));
+  list.appendChild(calendarGroup("Upcoming", upcoming));
+  status.textContent = "Updated " + now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) +
+    ". Events from now through the next 7 days.";
+}
+$("calendarRefreshBtn").addEventListener("click", () => loadCalendar(true));
 
 // ---------- Modes ----------
 const MODES = {
@@ -76,12 +164,23 @@ $("activateBtn").addEventListener("click", async () => {
 });
 
 // ---------- Settings ----------
-let interimText = "";
+const interimBySpeaker = { you: "", them: "" };
+function speakerLabel(speaker) {
+  return speaker === "you" ? "You: " : speaker === "sys" ? "" : "Them: ";
+}
 function renderTranscript() {
-  const lines = transcriptLines.map(l => (l.speaker === "you" ? "You: " : l.speaker === "sys" ? "" : "Them: ") + l.text);
-  if (interimText) lines.push("You: " + interimText);
+  const lines = transcriptLines.map(l => speakerLabel(l.speaker) + l.text);
+  for (const speaker of ["you", "them"]) {
+    if (interimBySpeaker[speaker]) lines.push(speakerLabel(speaker) + interimBySpeaker[speaker]);
+  }
   $("transcript").textContent = lines.join("\n");
-  if (window.ghost.transcript) window.ghost.transcript({ lines: transcriptLines, interim: interimText });
+  if (window.ghost.transcript) {
+    window.ghost.transcript({
+      lines: transcriptLines,
+      interim: interimBySpeaker.you || interimBySpeaker.them || "",
+      interims: { ...interimBySpeaker }
+    });
+  }
 }
 let lastSttError = "";
 function noteSttError(msg) {
@@ -132,6 +231,7 @@ async function loadSettings() {
   $("tglLogin").checked = Boolean(s.openAtLogin);
   if (typeof s.meetingNotifications === "boolean") $("tglMeet").checked = s.meetingNotifications;
   if (typeof s.undetectable === "boolean") $("tglUndetect").checked = s.undetectable;
+  $("tglSysAudio").checked = s.captureSystemAudio !== false;
   $("kGemini").textContent = s.keyStatus?.gemini ? "Saved on this Mac" : "Not set";
   $("kGroq").textContent = s.keyStatus?.groq ? "Saved on this Mac" : "Not set";
   $("kDeepgram").textContent = s.keyStatus?.deepgram ? "Saved on this Mac" : "Not set";
@@ -180,13 +280,13 @@ async function saveAll() {
     customInstructions: $("modeInstr").value, llmProvider: $("llmProvider").value,
     llmModel: $("llmModel").value, sttProvider: $("sttProvider").value,
     openAtLogin: $("tglLogin").checked, meetingNotifications: $("tglMeet").checked,
-    undetectable: $("tglUndetect").checked, apiKeys
+    undetectable: $("tglUndetect").checked, captureSystemAudio: $("tglSysAudio").checked, apiKeys
   });
   $("status").textContent = "Saved";
   loadSettings();
 }
 $("saveBtn").addEventListener("click", saveAll);
-["tglLogin", "tglMeet", "tglUndetect"].forEach(id => $(id).addEventListener("change", saveAll));
+["tglLogin", "tglMeet", "tglUndetect", "tglSysAudio"].forEach(id => $(id).addEventListener("change", saveAll));
 
 $("updateBtn").addEventListener("click", async () => {
   $("status").textContent = "Checking";
@@ -194,7 +294,6 @@ $("updateBtn").addEventListener("click", async () => {
   $("status").textContent = info ? "Update ready: " + info.version : "Up to date";
   if (info) { goToPane("session"); $("answer").textContent = "Update ready: " + info.version + "\n" + info.url; }
 });
-$("manageCalBtn").addEventListener("click", () => window.ghost.openUpdate("https://calendar.google.com"));
 $("quitBtn").addEventListener("click", () => window.ghost.quit());
 $("logOutBtn").addEventListener("click", async () => { await window.ghost.clearKeys(); $("status").textContent = "Keys removed"; loadSettings(); });
 $("signOutBtn").addEventListener("click", async () => { await window.ghost.clearKeys(); $("status").textContent = "Keys removed"; loadSettings(); });
@@ -229,7 +328,7 @@ function captureLoop() {
 // which owns the Deepgram websocket. Interim results render live;
 // utterances commit to the transcript when Deepgram ends them.
 let audioCtx = null, srcNode = null, procNode = null, silentGain = null;
-let pendingFinal = "";
+const pendingBySpeaker = { you: "", them: "" };
 function isStreaming() { return $("sttProvider").value === "deepgram"; }
 async function startStreaming() {
   await window.ghost.sttStart();
@@ -257,22 +356,26 @@ function stopStreaming() {
   try { if (silentGain) silentGain.disconnect(); } catch {}
   if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
   procNode = null; srcNode = null; silentGain = null;
-  interimText = ""; pendingFinal = "";
+  for (const speaker of ["you", "them"]) {
+    interimBySpeaker[speaker] = "";
+    pendingBySpeaker[speaker] = "";
+  }
   if (window.ghost.sttStop) window.ghost.sttStop().catch(() => {});
 }
-window.ghost.on("ga:sttResult", ({ text, isFinal, speechFinal }) => {
+window.ghost.on("ga:sttResult", ({ text, isFinal, speechFinal, speaker }) => {
   lastSttError = "";
+  const who = speaker === "them" ? "them" : "you";
   if (isFinal) {
-    pendingFinal = pendingFinal ? pendingFinal + " " + text : text;
+    pendingBySpeaker[who] = pendingBySpeaker[who] ? pendingBySpeaker[who] + " " + text : text;
     if (speechFinal) {
-      transcriptLines.push({ speaker: "you", text: pendingFinal });
-      pendingFinal = "";
-      interimText = "";
+      transcriptLines.push({ speaker: who, text: pendingBySpeaker[who] });
+      pendingBySpeaker[who] = "";
+      interimBySpeaker[who] = "";
     } else {
-      interimText = pendingFinal;
+      interimBySpeaker[who] = pendingBySpeaker[who];
     }
   } else {
-    interimText = pendingFinal ? pendingFinal + " " + text : text;
+    interimBySpeaker[who] = pendingBySpeaker[who] ? pendingBySpeaker[who] + " " + text : text;
   }
   renderTranscript();
 });

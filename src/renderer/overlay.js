@@ -62,7 +62,7 @@ let elapsedBase = 0;
 let startedAt = 0;
 let sessTimer = null;
 const transcriptStore = [];
-let interimLine = "";
+const interimLines = { you: "", them: "" };
 
 function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
@@ -80,7 +80,7 @@ function stopTick() { if (sessTimer) clearInterval(sessTimer); sessTimer = null;
 function renderTranscript() {
   const box = $("transcriptLines");
   box.innerHTML = "";
-  if (!transcriptStore.length && !interimLine) {
+  if (!transcriptStore.length && !interimLines.you && !interimLines.them) {
     const d = document.createElement("div");
     d.id = "transcriptEmpty";
     d.textContent = "Nothing transcribed yet. Speech from the session will appear here.";
@@ -97,14 +97,15 @@ function renderTranscript() {
     div.appendChild(document.createTextNode(l.text));
     box.appendChild(div);
   }
-  if (interimLine) {
+  for (const speaker of ["you", "them"]) {
+    if (!interimLines[speaker]) continue;
     const div = document.createElement("div");
     div.className = "tline interim";
     const sp = document.createElement("span");
     sp.className = "sp";
-    sp.textContent = "You: ";
+    sp.textContent = speaker === "you" ? "You: " : "Them: ";
     div.appendChild(sp);
-    div.appendChild(document.createTextNode(interimLine));
+    div.appendChild(document.createTextNode(interimLines[speaker]));
     box.appendChild(div);
   }
   $("transcriptPanel").scrollTop = $("transcriptPanel").scrollHeight;
@@ -122,7 +123,13 @@ window.ghost.on("ga:transcript", (p) => {
   if (!p || !Array.isArray(p.lines)) return;
   transcriptStore.length = 0;
   for (const l of p.lines) transcriptStore.push(l);
-  interimLine = p.interim || "";
+  if (p.interims && typeof p.interims === "object") {
+    interimLines.you = p.interims.you || "";
+    interimLines.them = p.interims.them || "";
+  } else {
+    interimLines.you = p.interim || "";
+    interimLines.them = "";
+  }
   if ($("transcriptPanel").classList.contains("open")) renderTranscript();
 });
 
@@ -159,4 +166,4 @@ window.ghost.on("ga:listening", (p) => {
 });
 
 window.ghost.on("ga:scroll", (dir) => { $("panel").scrollBy({ top: dir * 120, behavior: "smooth" }); });
-window.ghost.on("ga:clear", () => { $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });
+window.ghost.on("ga:clear", () => { $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; interimLines.you = ""; interimLines.them = ""; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });
