@@ -32,4 +32,16 @@ function list() {
   }
 }
 
-module.exports = { list, modesPath };
+function remove(key) {
+  try {
+    const raw = fs.readFileSync(modesPath(), "utf8");
+    const parsed = JSON.parse(raw);
+    const modes = Array.isArray(parsed) ? parsed : parsed.modes;
+    if (!Array.isArray(modes)) return list();
+    const kept = modes.filter(m => !m || m.key !== key);
+    fs.writeFileSync(modesPath(), JSON.stringify({ modes: kept }, null, 2), { mode: 0o600 });
+  } catch {}
+  return list();
+}
+
+module.exports = { list, remove, modesPath };

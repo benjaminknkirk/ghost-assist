@@ -177,6 +177,71 @@ function mergeLocalModes(list) {
   }
 }
 
+// Per-mode instruction edits. Every mode keeps its own edited
+// instructions, auto-saved as you type and whenever you switch
+// modes, so an edit is never lost by clicking another mode.
+let modeEdits = {};
+let hiddenModes = new Set();
+let activeModeKey = "general";
+let modesReady = false;
+let instrSaveTimer = null;
+
+function effectiveInstr(key) {
+  return modeEdits[key] !== undefined ? modeEdits[key] : (MODES[key] ? MODES[key].instr : "");
+}
+
+function captureModeEdit() {
+  if (!modesReady || !MODES[currentMode]) return;
+  const v = $("modeInstr").value;
+  if (v !== effectiveInstr(currentMode)) modeEdits[currentMode] = v;
+}
+
+function persistModeEdits() {
+  if (!modesReady) return;
+  const patch = { modeInstructions: modeEdits, context: $("modeContext").value };
+  if (currentMode === activeModeKey) patch.customInstructions = $("modeInstr").value;
+  window.ghost.saveSettings(patch);
+}
+
+function scheduleInstrSave() {
+  if (instrSaveTimer) clearTimeout(instrSaveTimer);
+  instrSaveTimer = setTimeout(() => { captureModeEdit(); persistModeEdits(); }, 600);
+}
+
+function applyHiddenModes() {
+  document.querySelectorAll(".modeItem[data-mode]").forEach(el => {
+    el.style.display = hiddenModes.has(el.dataset.mode) ? "none" : "";
+  });
+  const old = $("unhideRow");
+  if (old) old.remove();
+  if (!hiddenModes.size) return;
+  const row = document.createElement("div");
+  row.className = "modeItem";
+  row.id = "unhideRow";
+  const icon = document.createElement("span");
+  icon.className = "mic2";
+  icon.textContent = "+";
+  const name = document.createElement("span");
+  name.textContent = "Show " + hiddenModes.size + " hidden mode" + (hiddenModes.size === 1 ? "" : "s");
+  row.appendChild(icon);
+  row.appendChild(name);
+  row.addEventListener("click", async () => {
+    hiddenModes.clear();
+    await window.ghost.saveSettings({ hiddenModes: [] });
+    applyHiddenModes();
+  });
+  $("modeList").appendChild(row);
+}
+
+function updateModeDeleteBtn() {
+  const btn = $("deleteModeBtn");
+  if (!btn) return;
+  btn.dataset.confirm = "";
+  if (currentMode === "general" || !MODES[currentMode]) { btn.style.display = "none"; return; }
+  btn.style.display = "";
+  btn.textContent = MODES[currentMode].local ? "Delete mode" : "Hide mode";
+}
+
 function renderModeFiles(key) {
   const box = $("modeFiles");
   box.innerHTML = "";
@@ -217,20 +282,48 @@ function renderModeFiles(key) {
 }
 
 function previewMode(key) {
+  if (key !== currentMode) { captureModeEdit(); persistModeEdits(); }
   currentMode = key;
   const m = MODES[key];
   document.querySelectorAll(".modeItem[data-mode]").forEach(el => el.classList.toggle("active", el.dataset.mode === key));
   $("modeName").textContent = m.label;
   $("modeDesc").textContent = m.desc;
-  $("modeInstr").value = m.instr;
+  $("modeInstr").value = effectiveInstr(key);
   $("previewLabel").textContent = "Previewing " + m.label;
   renderModeFiles(key);
+  updateModeDeleteBtn();
 }
 $("attachFilesBtn").addEventListener("click", async () => {
   const keep = currentMode;
   await window.ghost.pickFiles(keep);
   await loadSettings();
   previewMode(keep);
+});
+$("modeInstr").addEventListener("input", scheduleInstrSave);
+$("modeContext").addEventListener("input", scheduleInstrSave);
+$("deleteModeBtn").addEventListener("click", async () => {
+  const key = currentMode;
+  const btn = $("deleteModeBtn");
+  if (!MODES[key] || key === "general") return;
+  if (btn.dataset.confirm !== key) {
+    btn.dataset.confirm = key;
+    btn.textContent = MODES[key].local ? "Click again to delete" : "Click again to hide";
+    setTimeout(() => { if (btn.dataset.confirm === key) updateModeDeleteBtn(); }, 3000);
+    return;
+  }
+  btn.dataset.confirm = "";
+  if (MODES[key].local) {
+    await window.ghost.deleteLocalMode(key);
+    delete MODES[key];
+    delete modeEdits[key];
+    const item = document.querySelector('.modeItem[data-mode="' + key + '"]');
+    if (item) item.remove();
+  } else {
+    hiddenModes.add(key);
+    await window.ghost.saveSettings({ hiddenModes: [...hiddenModes] });
+    applyHiddenModes();
+  }
+  previewMode("general");
 });
 document.querySelectorAll(".modeItem[data-mode]").forEach(el => el.addEventListener("click", () => previewMode(el.dataset.mode)));
 $("newModeBtn").addEventListener("click", () => { previewMode("general"); $("modeInstr").focus(); });
@@ -306,6 +399,12 @@ async function loadSettings() {
   const s = await window.ghost.getSettings();
   latestFileInfo = s.fileInfo || {};
   mergeLocalModes(s.localModes);
+  modeEdits = s.modeInstructions || {};
+  hiddenModes = new Set(s.hiddenModes || []);
+  activeModeKey = s.activeMode || "general";
+  if (s.customInstructions && s.activeMode && MODES[s.activeMode] && modeEdits[s.activeMode] === undefined && MODES[s.activeMode].instr !== s.customInstructions) {
+    modeEdits[s.activeMode] = s.customInstructions;
+  }
   $("modeContext").value = s.context || "";
   $("llmProvider").value = s.llmProvider || "gemini";
   await populateModels(s.llmProvider || "gemini", s.llmModel);
@@ -324,7 +423,8 @@ async function loadSettings() {
   const startMode = (s.activeMode && MODES[s.activeMode]) ? s.activeMode
     : (match ? match[0] : (Object.keys(MODES).find(k => MODES[k].persona === s.persona) || "general"));
   previewMode(startMode);
-  if (s.customInstructions) $("modeInstr").value = s.customInstructions;
+  applyHiddenModes();
+  modesReady = true;
 }
 
 // ---------- Model dropdown ----------
@@ -354,6 +454,7 @@ async function populateModels(provider, selected) {
 $("llmProvider").addEventListener("change", () => populateModels($("llmProvider").value, null));
 
 async function saveAll() {
+  captureModeEdit();
   const apiKeys = {};
   if ($("keyGemini").value) apiKeys.gemini = $("keyGemini").value;
   if ($("keyGroq").value) apiKeys.groq = $("keyGroq").value;
@@ -362,7 +463,8 @@ async function saveAll() {
   if ($("keyAnthropic").value) apiKeys.anthropic = $("keyAnthropic").value;
   await window.ghost.saveSettings({
     persona: MODES[currentMode].persona, activeMode: currentMode, context: $("modeContext").value,
-    customInstructions: $("modeInstr").value, llmProvider: $("llmProvider").value,
+    customInstructions: $("modeInstr").value, modeInstructions: modeEdits, hiddenModes: [...hiddenModes],
+    llmProvider: $("llmProvider").value,
     llmModel: $("llmModel").value, sttProvider: $("sttProvider").value,
     openAtLogin: $("tglLogin").checked, meetingNotifications: $("tglMeet").checked,
     undetectable: $("tglUndetect").checked, captureSystemAudio: $("tglSysAudio").checked,

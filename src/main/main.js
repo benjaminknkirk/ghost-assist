@@ -428,6 +428,15 @@ app.whenReady().then(() => {
     }
     return fileInfoFor(key);
   });
+  ipcMain.handle("ga:deleteLocalMode", (_e, key) => {
+    const k = String(key || "");
+    const remaining = localModes.remove(k);
+    if (settings.modeInstructions) delete settings.modeInstructions[k];
+    if (settings.files) delete settings.files[k];
+    if (settings.activeMode === k) { settings.activeMode = "general"; settings.customInstructions = ""; }
+    store.save(settings);
+    return remaining;
+  });
   ipcMain.handle("ga:saveSession", async (_e, payload) => {
     const lines = (payload && Array.isArray(payload.lines)) ? payload.lines : [];
     const answers = (payload && Array.isArray(payload.answers)) ? payload.answers : [];

@@ -12,6 +12,8 @@ const DEFAULTS = {
   activeMode: "general",        // mode key chosen in the Modes pane
   context: "",
   customInstructions: "",
+  modeInstructions: {},         // modeKey -> edited instructions for that mode (auto-saved)
+  hiddenModes: [],              // built-in mode keys the user has hidden from the list
   files: {},                    // modeKey -> [{ name, text, addedAt }] reference file texts, main process only
   autoSuggest: false,
   captureSystemAudio: true,

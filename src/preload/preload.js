@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("ghost", {
   getCalendar: (force) => ipcRenderer.invoke("ga:getCalendar", force),
   pickFiles: (modeKey) => ipcRenderer.invoke("ga:pickFiles", modeKey),
   removeFile: (modeKey, index) => ipcRenderer.invoke("ga:removeFile", { modeKey, index }),
+  deleteLocalMode: (key) => ipcRenderer.invoke("ga:deleteLocalMode", key),
   saveSession: (payload) => ipcRenderer.invoke("ga:saveSession", payload),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
