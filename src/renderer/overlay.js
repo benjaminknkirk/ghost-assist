@@ -69,7 +69,6 @@ function fmtElapsed(ms) {
 }
 function syncHeight() {
   let h = 118;
-  if (sessState !== "idle") h += 48;
   if ($("panel").classList.contains("open") || $("transcriptPanel").classList.contains("open")) h = Math.max(h, 440);
   if (window.ghost.overlayHeight) window.ghost.overlayHeight(h);
 }

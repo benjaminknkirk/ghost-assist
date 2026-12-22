@@ -19,7 +19,8 @@
   [data-tip]:hover::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 11px); left: 50%; transform: translateX(-50%); background: rgba(18,16,14,0.96); color: #fff; font-size: 13px; padding: 7px 12px; border-radius: 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 6; }
   [data-tip]:hover::after { content: ""; position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: rgba(18,16,14,0.96); border-bottom: 0; pointer-events: none; z-index: 6; }
   .tbtn.active { background: rgba(255,255,255,0.16); }
-  #sessionTools { display: none; margin-left: auto; align-items: center; gap: 3px; }
+  #midTools { display: flex; align-items: center; gap: 2px; margin: 0 auto; }
+  #sessionTools { display: none; align-items: center; gap: 3px; }
   body.session-on #sessionTools { display: flex; }
   body.session-on #waveBtn { display: none; }
   body.session-on #rightTools { display: none; }
@@ -27,11 +28,10 @@
   #stopBtn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #f5f2ef; cursor: pointer; -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; padding: 0; position: relative; }
   #stopBtn svg { width: 15px; height: 15px; fill: #1b1a18; stroke: none; }
   #sessTime { font-size: 14.5px; color: rgba(242,244,246,0.95); font-variant-numeric: tabular-nums; margin-left: 6px; min-width: 38px; }
-  #transcriptRow { display: none; justify-content: flex-end; margin-top: 8px; }
-  body.session-on #transcriptRow { display: flex; animation: popin 0.18s ease-out; }
-  @keyframes popin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-  #transcriptBtn { display: flex; align-items: center; gap: 8px; background: rgba(30,28,26,0.94); border: 1px solid rgba(255,255,255,0.09); color: #f2f4f6; font-size: 13.5px; padding: 9px 14px; border-radius: 10px; cursor: pointer; -webkit-app-region: no-drag; box-shadow: 0 10px 28px rgba(0,0,0,0.4); font-family: inherit; }
-  #transcriptBtn:hover { background: rgba(48,45,42,0.96); }
+  @keyframes popin { from { opacity: 0; transform: translateX(4px); } to { opacity: 1; transform: none; } }
+  #transcriptBtn { display: none; align-items: center; gap: 8px; background: transparent; border: 0; color: rgba(242,244,246,0.92); font-size: 13.5px; padding: 8px 10px; border-radius: 9px; cursor: pointer; -webkit-app-region: no-drag; font-family: inherit; }
+  body.session-on #transcriptBtn { display: flex; animation: popin 0.18s ease-out; }
+  #transcriptBtn:hover { background: rgba(255,255,255,0.10); }
   #transcriptBtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #transcriptPanel { display: none; margin-top: 8px; background: rgba(30,28,26,0.96); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 16px; max-height: 230px; overflow: auto; -webkit-app-region: no-drag; box-shadow: 0 14px 40px rgba(0,0,0,0.45); }
   #transcriptPanel.open { display: block; }
@@ -39,7 +39,7 @@
   .tline .sp { color: rgba(220,228,235,0.5); }
   #transcriptEmpty { font-size: 12.5px; color: rgba(220,228,235,0.5); }
   #leftMark { margin-right: auto; }
-  #centerTools { display: flex; gap: 2px; margin: 0 auto; }
+  #centerTools { display: flex; gap: 2px; }
   #rightTools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   #historyBtn { font-size: 13.5px; color: rgba(240,244,248,0.85); }
   #chevBtn { width: 34px; height: 30px; border-radius: 8px; background: rgba(255,255,255,0.16); border: 0; color: #fff; cursor: pointer; -webkit-app-region: no-drag; }
@@ -61,6 +61,7 @@
     <span class="tbtn" id="leftMark" title="Friday">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/></svg>
     </span>
+    <span id="midTools">
     <span id="centerTools">
       <button class="tbtn" id="screenBtn" data-tip="Does not use screen">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-7 7"/></svg>
@@ -85,6 +86,11 @@
       </button>
       <span id="sessTime">0:00</span>
     </span>
+    </span>
+    <button id="transcriptBtn">
+      <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+      Transcript
+    </button>
     <span id="rightTools">
       <button class="tbtn" id="historyBtn">History</button>
       <button id="chevBtn" title="History">&#8964;</button>
@@ -95,12 +101,6 @@
     <div id="answer">Ask anything above, or press the waveform for a suggestion from the live transcript.</div>
     <div id="history"></div>
   </div>
-</div>
-<div id="transcriptRow">
-  <button id="transcriptBtn">
-    <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
-    Transcript
-  </button>
 </div>
 <div id="transcriptPanel"><div id="transcriptLines"><div id="transcriptEmpty">Nothing transcribed yet. Speech from the session will appear here.</div></div></div>
 <script src="overlay.js"></script>
