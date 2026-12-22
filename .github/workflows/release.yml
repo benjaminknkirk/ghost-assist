@@ -1,0 +1,40 @@
+name: Build and release Ghost Assist for Mac
+
+# Cloud build: push a version tag, GitHub's Mac runners build the dmg,
+# and it lands on the Releases page. Ben never builds locally again.
+# The app itself checks that Releases page on launch and flags new versions.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create, e.g. v0.4.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm install
+      - run: npm run check
+      - name: Restore app icon (stored as base64, the push tool is text only)
+        run: base64 -D -i build/icon.png.b64 -o build/icon.png
+      - run: npm run dist:mac
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          name: Friday ${{ inputs.version || github.ref_name }}
+          files: |
+            dist/*.dmg
+            dist/*.zip
+          fail_on_unmatched_files: false
