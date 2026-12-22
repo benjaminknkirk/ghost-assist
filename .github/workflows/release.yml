@@ -1,9 +1,5 @@
 name: Build and release Ghost Assist for Mac
 
-# Cloud build: push a version tag, GitHub's Mac runners build the dmg,
-# and it lands on the Releases page. Ben never builds locally again.
-# The app itself checks that Releases page on launch and flags new versions.
-
 on:
   push:
     tags:
@@ -11,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag to create, e.g. v0.4.1"
+        description: "Release tag to create, e.g. v0.4.2"
         required: true
 
 permissions:
@@ -25,11 +21,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Import signing certificate
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.KEYCHAIN_PASSWORD }}
       - run: npm install
       - run: npm run check
       - name: Restore app icon (stored as base64, the push tool is text only)
         run: base64 -D -i build/icon.png.b64 -o build/icon.png
-      - run: npm run dist:mac -- --publish never
+      - name: Write notarization API key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY }}
+        run: printf '%s\n' "$APPLE_API_KEY_P8" > "$GITHUB_WORKSPACE/private_key.p8"
+      - name: Build, sign, and notarize
+        env:
+          APPLE_API_KEY: ${{ github.workspace }}/private_key.p8
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: npm run dist:mac -- --publish never
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version || github.ref_name }}
