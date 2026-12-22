@@ -29,7 +29,7 @@ jobs:
       - run: npm run check
       - name: Restore app icon (stored as base64, the push tool is text only)
         run: base64 -D -i build/icon.png.b64 -o build/icon.png
-      - run: npm run dist:mac
+      - run: npm run dist:mac -- --publish never
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version || github.ref_name }}
