@@ -57,26 +57,37 @@ $("activateBtn").addEventListener("click", async () => {
 // ---------- Settings ----------
 function renderTranscript() {
   $("transcript").textContent = transcriptLines.map(l => (l.speaker === "you" ? "You: " : "Them: ") + l.text).join("\n");
+  if (window.ghost.transcript) window.ghost.transcript({ lines: transcriptLines });
 }
 function transcriptText() { return transcriptLines.map(l => l.text).join("\n"); }
 function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
+let paused = false;
+let elapsedBase = 0;
 function startSessionClock() {
-  listenStartedAt = Date.now();
+  listenStartedAt = Date.now() - elapsedBase;
   $("listenTimer").classList.add("on");
-  $("listenClock").textContent = "0:00";
+  $("listenClock").textContent = fmtElapsed(elapsedBase);
   if (listenTimer) clearInterval(listenTimer);
   listenTimer = setInterval(() => { $("listenClock").textContent = fmtElapsed(Date.now() - listenStartedAt); }, 500);
-  window.ghost.listening({ active: true, startedAt: listenStartedAt });
+  window.ghost.listening({ state: "active", active: true, startedAt: listenStartedAt, resumed: elapsedBase > 0 });
+}
+function pauseSessionClock() {
+  elapsedBase = Date.now() - listenStartedAt;
+  if (listenTimer) clearInterval(listenTimer);
+  listenTimer = null;
+  $("listenClock").textContent = fmtElapsed(elapsedBase);
+  window.ghost.listening({ state: "paused", active: true, elapsedMs: elapsedBase });
 }
 function stopSessionClock() {
   if (listenTimer) clearInterval(listenTimer);
   listenTimer = null;
+  elapsedBase = 0;
   $("listenTimer").classList.remove("on");
   $("listenClock").textContent = "0:00";
-  window.ghost.listening({ active: false });
+  window.ghost.listening({ state: "idle", active: false });
 }
 
 async function loadSettings() {
@@ -133,41 +144,62 @@ $("resetOnboardBtn").addEventListener("click", async () => {
 $("wipeBtn").addEventListener("click", async () => { await window.ghost.wipe(); $("status").textContent = "All data deleted"; loadSettings(); });
 
 // ---------- Session ----------
+function captureLoop() {
+  if (!stream) return;
+  const rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
+  const parts = [];
+  rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  rec.onstop = async () => {
+    if (!parts.length) return;
+    try {
+      const blob = new Blob(parts, { type: "audio/webm" });
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (buf.length < 4000) return;
+      const text = await window.ghost.transcribe(Array.from(buf), "audio/webm");
+      if (text) { transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
+    } catch (err) { $("status").textContent = "Transcription: " + err.message; }
+  };
+  rec.start();
+  chunksTimer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); if (stream) captureLoop(); }, 5000);
+  recorder = rec;
+}
+function haltCapture() {
+  if (chunksTimer) clearTimeout(chunksTimer);
+  if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
 async function startListening() {
+  if (paused) return resumeListening();
   if (listening) return;
   stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   listening = true;
   $("status").textContent = "Listening";
   startSessionClock();
-  const loop = () => {
-    if (!stream) return;
-    const rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
-    const parts = [];
-    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-    rec.onstop = async () => {
-      if (!parts.length) return;
-      try {
-        const blob = new Blob(parts, { type: "audio/webm" });
-        const buf = new Uint8Array(await blob.arrayBuffer());
-        if (buf.length < 4000) return;
-        const text = await window.ghost.transcribe(Array.from(buf), "audio/webm");
-        if (text) { transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
-      } catch (err) { $("status").textContent = "Transcription: " + err.message; }
-    };
-    rec.start();
-    chunksTimer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); if (stream) loop(); }, 5000);
-    recorder = rec;
-  };
-  loop();
+  captureLoop();
+}
+async function resumeListening() {
+  if (!paused) return;
+  paused = false;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  $("status").textContent = "Listening";
+  startSessionClock();
+  captureLoop();
+}
+function pauseListening() {
+  if (!listening || paused) return;
+  paused = true;
+  haltCapture();
+  pauseSessionClock();
+  $("status").textContent = "Paused";
 }
 function stopListening() {
-  if (chunksTimer) clearTimeout(chunksTimer);
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; listening = false; $("status").textContent = "Stopped";
+  haltCapture();
+  listening = false; paused = false; $("status").textContent = "Stopped";
   stopSessionClock();
 }
 $("startBtn").addEventListener("click", () => startListening().catch(e => { $("status").textContent = e.message; }));
+$("pauseBtn").addEventListener("click", () => { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); });
 $("stopBtn").addEventListener("click", stopListening);
 $("testMicBtn").addEventListener("click", async () => {
   $("micStatus").textContent = "Listening for 3 seconds, say something";
@@ -197,6 +229,7 @@ window.ghost.on("ga:hotkey", (payload) => {
   const action = typeof payload === "string" ? payload : payload.action;
   const extra = typeof payload === "string" ? "" : (payload.extra || "");
   if (action === "session") { listening ? stopListening() : startListening().catch(e => { $("status").textContent = e.message; }); return; }
+  if (action === "pause") { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); return; }
   if (action === "newchat") { transcriptLines.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
   goToPane("session");
   runAction(action, extra);
@@ -205,5 +238,11 @@ window.ghost.on("ga:update", (info) => {
   $("status").textContent = "Update ready: " + info.version;
   $("answer").textContent = "A new Friday version is ready: " + info.version + "\nOpen the release, download the dmg, and drag it over the old app in Applications. Your settings and keys are kept.\n" + info.url;
 });
+
+window.ghost.getVersion().then(v => {
+  $("versionLine").textContent = "Version " + v;
+  const dv = $("deviceVersion");
+  if (dv) dv.textContent = "Friday " + v + " · This Mac";
+}).catch(() => {});
 
 loadSettings();

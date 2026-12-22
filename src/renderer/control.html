@@ -341,7 +341,7 @@
       <div class="btnrow"><button class="btn primary" id="saveBtn">Save keys &amp; providers</button></div>
       <h2 class="section">Active devices</h2>
       <div class="card">
-        <div class="rowline"><span class="ric">&#128187;</span><div class="grow"><div class="t">Macintosh</div><div class="d">Friday 0.4.0 · This Mac</div></div><span class="val">This device</span></div>
+        <div class="rowline"><span class="ric">&#128187;</span><div class="grow"><div class="t">Macintosh</div><div class="d" id="deviceVersion">Friday · This Mac</div></div><span class="val">This device</span></div>
       </div>
       <h2 class="section">Account</h2>
       <div class="card">
@@ -366,6 +366,11 @@
 
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">The session bar, mirrored<span class="lm">v0.4.3 · December 22, 2026</span></div>
+        <div class="ls">Friday's bar now behaves like Cluely's while a session runs.</div>
+        <ul><li>Starting a session swaps the waveform for pause and stop buttons with a running timer, just like Cluely</li><li>A Transcript button pops up under the bar during a session, opening the live transcript</li><li>The version line in General now reads the real version from the app</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">The full Cluely mirror<span class="lm">v0.4.0 · December 21, 2026</span></div>
         <div class="ls">Friday now matches Cluely's interface page by page, walked through live on this Mac.</div>
@@ -394,6 +399,7 @@
         <div class="rowline">
           <div class="grow"><div class="t">Microphone</div><div class="d">For the other side of a call, route system audio in with BlackHole, see the README.</div></div>
           <button class="btn primary" id="startBtn">Start listening</button>
+          <button class="btn" id="pauseBtn">Pause / Resume</button>
           <button class="btn" id="stopBtn">Stop</button>
           <span id="listenTimer"><span class="recdot"></span><span id="listenClock">0:00</span></span>
         </div>

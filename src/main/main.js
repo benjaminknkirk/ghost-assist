@@ -139,9 +139,19 @@ app.whenReady().then(() => {
     return useScreen;
   });
   ipcMain.handle("ga:listening", (_e, payload) => { sendOverlay("ga:listening", payload || {}); return true; });
+  ipcMain.handle("ga:transcriptPush", (_e, payload) => { sendOverlay("ga:transcript", payload || {}); return true; });
+  ipcMain.handle("ga:overlayHeight", (_e, h) => {
+    if (overlayWin && !overlayWin.isDestroyed()) {
+      const b = overlayWin.getBounds();
+      const nh = Math.max(118, Math.min(640, Math.round(Number(h)) || 118));
+      if (b.height !== nh) overlayWin.setBounds({ ...b, height: nh });
+    }
+    return true;
+  });
   ipcMain.handle("ga:setOpacity", (_e, v) => { if (overlayWin) overlayWin.setOpacity(Math.min(1, Math.max(0.25, v))); });
   ipcMain.handle("ga:quit", () => app.quit());
   ipcMain.handle("ga:openUpdate", (_e, url) => { if (url) shell.openExternal(url); });
+  ipcMain.handle("ga:version", () => app.getVersion());
   ipcMain.handle("ga:checkUpdate", async () => {
     const info = await checkForUpdate(app.getVersion());
     if (info) sendOverlay("ga:update", info);

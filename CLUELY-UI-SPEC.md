@@ -105,3 +105,11 @@ reference files. Preview a mode below, then activate it when you're ready.")
   small rounded enter button right.
 - Bottom row darker strip: circular logo mark far left; centered icons
   (image, eye, grid, waveform); right "History" text + small chevron button.
+
+## Floating bar, in-session state (from Ben's screenshot, Dec 22, 2026)
+Source: Ben's own screenshot of Cluely mid-session, sent Dec 22, 2026, the state that could not be summoned during the Dec 21 walkthrough.
+- Top row: shows response text (truncated, e.g. "...anything about the meeting") with the round return/enter button at the right end.
+- Bottom row, left to right: logo/start area, image icon, eye icon, grid icon, thin vertical divider, pause button (two bars), stop button (white filled circle with a dark square), then the session timer as plain text (e.g. 0:22, minutes:seconds, no leading zero on minutes).
+- Starting a session replaces the Start Audio Session (waveform) button with that pause/stop/timer cluster; History is gone from the bar while a session runs.
+- A separate Transcript button (document icon + "Transcript") pops up under the right side of the bar when a session starts. It is its own dark pill, detached below the bar.
+- Friday v0.4.3 mirrors this: body.session-on swaps waveform/History for the cluster, timer runs off the control window's adjusted start time, pause freezes the timer and becomes a play/resume button, and the Transcript pill toggles a live transcript panel fed by the control window's transcript lines.
