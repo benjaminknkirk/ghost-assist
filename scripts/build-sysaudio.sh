@@ -3,7 +3,7 @@
 # This is deliberately a no-op outside macOS or when swiftc is absent,
 # so ordinary JS checks and non-Mac packaging are not blocked.
 
-set -u
+set -eu
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_FILE="$ROOT_DIR/tools/sysaudio/main.swift"
@@ -22,6 +22,7 @@ fi
 mkdir -p "$(dirname "$OUTPUT_FILE")"
 swiftc \
   -O \
+  -parse-as-library \
   -o "$OUTPUT_FILE" \
   "$SOURCE_FILE" \
   -framework ScreenCaptureKit \
