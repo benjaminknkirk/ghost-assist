@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld("ghost", {
   overlayHeight: (h) => ipcRenderer.invoke("ga:overlayHeight", h),
   checkUpdate: () => ipcRenderer.invoke("ga:checkUpdate"),
   getUsage: () => ipcRenderer.invoke("ga:usage"),
+  listModels: (provider) => ipcRenderer.invoke("ga:listModels", provider),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),

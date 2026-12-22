@@ -127,7 +127,7 @@ async function loadSettings() {
   const s = await window.ghost.getSettings();
   $("modeContext").value = s.context || "";
   $("llmProvider").value = s.llmProvider || "gemini";
-  $("llmModel").value = s.llmModel || "gemini-3.8-flash";
+  await populateModels(s.llmProvider || "gemini", s.llmModel);
   $("sttProvider").value = s.sttProvider || "groq";
   $("tglLogin").checked = Boolean(s.openAtLogin);
   if (typeof s.meetingNotifications === "boolean") $("tglMeet").checked = s.meetingNotifications;
@@ -141,6 +141,32 @@ async function loadSettings() {
   previewMode(match ? match[0] : (Object.keys(MODES).find(k => MODES[k].persona === s.persona) || "general"));
   if (s.customInstructions) $("modeInstr").value = s.customInstructions;
 }
+
+// ---------- Model dropdown ----------
+// Options come from the active provider, fetched live with its key.
+async function populateModels(provider, selected) {
+  const sel = $("llmModel");
+  sel.innerHTML = "";
+  const loading = document.createElement("option");
+  loading.textContent = "Loading models...";
+  sel.appendChild(loading);
+  let models = [];
+  try { models = await window.ghost.listModels(provider); } catch {}
+  sel.innerHTML = "";
+  for (const m of models) {
+    const o = document.createElement("option");
+    o.value = m; o.textContent = m;
+    sel.appendChild(o);
+  }
+  if (selected && !models.includes(selected)) {
+    const o = document.createElement("option");
+    o.value = selected; o.textContent = selected + " (saved)";
+    sel.appendChild(o);
+  }
+  const has = selected && [...sel.options].some(o => o.value === selected);
+  sel.value = has ? selected : (models[0] || "");
+}
+$("llmProvider").addEventListener("change", () => populateModels($("llmProvider").value, null));
 
 async function saveAll() {
   const apiKeys = {};

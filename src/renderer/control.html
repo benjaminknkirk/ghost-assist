@@ -322,7 +322,7 @@
         </div>
         <div class="rowline">
           <div class="grow"><div class="t">Model</div></div>
-          <input class="txt inline" id="llmModel" value="gemini-3.8-flash">
+          <select class="txt inline" id="llmModel"></select>
         </div>
         <div class="rowline">
           <div class="grow"><div class="t">Transcription provider</div></div>
@@ -377,6 +377,11 @@
 
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Model dropdown<span class="lm">v0.5.4 · December 22, 2026</span></div>
+        <div class="ls">Pick a model instead of typing its name.</div>
+        <ul><li>The Model field is now a dropdown filled from the active provider, using your saved key</li><li>Switching providers reloads the list, so you only see models that key can use</li><li>Your saved model stays selectable even if the provider stops listing it</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Current Gemini model<span class="lm">v0.5.3 · December 22, 2026</span></div>
         <div class="ls">Google retired gemini-2.0-flash, so Friday defaults to the current model.</div>

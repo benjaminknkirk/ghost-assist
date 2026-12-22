@@ -61,13 +61,13 @@
   "name": "ghost-assist",
   "private": true,
   "scripts": {
-    "check": "node --check src/main/main.js && node --check src/main/update.js && node --check src/main/llm.js && node --check src/main/stt.js && node --check src/main/stt-stream.js && node --check src/main/usage.js && node --check src/main/store.js && node --check src/preload/preload.js && node --check src/renderer/control.js && node --check src/renderer/overlay.js && node --check src/prompts/prompts.js",
+    "check": "node --check src/main/main.js && node --check src/main/update.js && node --check src/main/llm.js && node --check src/main/stt.js && node --check src/main/stt-stream.js && node --check src/main/usage.js && node --check src/main/models.js && node --check src/main/store.js && node --check src/preload/preload.js && node --check src/renderer/control.js && node --check src/renderer/overlay.js && node --check src/prompts/prompts.js",
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac dmg zip",
     "dist:mac:dir": "electron-builder --mac dir",
     "start": "electron ."
   },
-  "version": "0.5.3",
+  "version": "0.5.4",
   "dependencies": {
     "ws": "^8.18.0"
   }
