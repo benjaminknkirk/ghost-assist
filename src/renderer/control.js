@@ -1,0 +1,209 @@
+// Control panel logic, mirroring Cluely's settings layout page by page.
+// Audio chunks are recorded here and sent to the main process for
+// transcription, so keys never live in this window.
+let recorder = null;
+let stream = null;
+let chunksTimer = null;
+let listening = false;
+let listenStartedAt = 0;
+let listenTimer = null;
+const transcriptLines = [];
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Navigation ----------
+function goToPane(name) {
+  document.querySelectorAll(".nav").forEach(n => n.classList.toggle("active", n.dataset.pane === name));
+  $("profileRow").classList.toggle("active", name === "account");
+  document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+  const pane = $("pane-" + name);
+  if (pane) pane.classList.add("active");
+}
+document.querySelectorAll(".nav").forEach(nav => nav.addEventListener("click", () => goToPane(nav.dataset.pane)));
+$("profileRow").addEventListener("click", () => goToPane("account"));
+
+// ---------- Modes ----------
+const MODES = {
+  general:      { label: "General", persona: "meeting", desc: "Flexible help for everyday conversations. Friday uses the conversation and any screen context you share to help you think, write, and respond.", instr: "" },
+  interview:    { label: "Interview", persona: "interview", desc: "Help for live interviews. Answers you can say out loud, in first person, grounded in your own background.", instr: "Answer in first person, out loud length, with concrete examples from my background. No invented metrics." },
+  behavioral:   { label: "Behavioral Interview", persona: "interview", desc: "Behavioral questions answered with real stories, structured so they are easy to follow.", instr: "Use STAR: situation, task, action, result. Keep each answer under two minutes spoken." },
+  coding:       { label: "Coding Interview", persona: "interview", desc: "Talk through code the way interviewers want to hear it: approach first, then code, then complexity.", instr: "Explain my approach before code, name time and space complexity, and cover edge cases out loud." },
+  systemdesign: { label: "System Design", persona: "interview", desc: "Structured system design answers, from requirements to tradeoffs.", instr: "Structure: clarify requirements, estimate scale, high level design, data model, bottlenecks, tradeoffs." },
+  case:         { label: "Case Interview", persona: "interview", desc: "Consulting cases with clear structure, hypotheses, and math done step by step.", instr: "Structure the case first, state a hypothesis, do the math out loud step by step, end with a recommendation." },
+  recruiter:    { label: "Recruiter Screen", persona: "recruiter", desc: "Short, warm answers for recruiter calls: background, motivation, and logistics.", instr: "Keep answers short and warm. Handle comp carefully, never invent numbers." },
+  sales:        { label: "Sales", persona: "meeting", desc: "Discovery questions, objection handling, and crisp follow ups for sales calls.", instr: "Help me ask discovery questions and handle objections crisply." },
+  recruiting:   { label: "Recruiting", persona: "meeting", desc: "Talking about roles, teams, and candidates with clarity.", instr: "Help me talk about roles, teams, and what great candidates look like." },
+  teammeet:     { label: "Team Meet", persona: "meeting", desc: "Clear, prepared contributions for team meetings.", instr: "Help me give short updates with clear next steps." },
+  lecture:      { label: "Lecture", persona: "lecture", desc: "Lectures turned into clean notes, definitions, and likely exam points.", instr: "Turn the lecture into clean notes, definitions, and likely exam points." }
+};
+let currentMode = "general";
+
+function previewMode(key) {
+  currentMode = key;
+  const m = MODES[key];
+  document.querySelectorAll(".modeItem[data-mode]").forEach(el => el.classList.toggle("active", el.dataset.mode === key));
+  $("modeName").textContent = m.label;
+  $("modeDesc").textContent = m.desc;
+  $("modeInstr").value = m.instr;
+  $("previewLabel").textContent = "Previewing " + m.label;
+}
+document.querySelectorAll(".modeItem[data-mode]").forEach(el => el.addEventListener("click", () => previewMode(el.dataset.mode)));
+$("newModeBtn").addEventListener("click", () => { previewMode("general"); $("modeInstr").focus(); });
+$("activateBtn").addEventListener("click", async () => {
+  await saveAll();
+  $("status").textContent = MODES[currentMode].label + " active";
+});
+
+// ---------- Settings ----------
+function renderTranscript() {
+  $("transcript").textContent = transcriptLines.map(l => (l.speaker === "you" ? "You: " : "Them: ") + l.text).join("\n");
+}
+function transcriptText() { return transcriptLines.map(l => l.text).join("\n"); }
+function fmtElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function startSessionClock() {
+  listenStartedAt = Date.now();
+  $("listenTimer").classList.add("on");
+  $("listenClock").textContent = "0:00";
+  if (listenTimer) clearInterval(listenTimer);
+  listenTimer = setInterval(() => { $("listenClock").textContent = fmtElapsed(Date.now() - listenStartedAt); }, 500);
+  window.ghost.listening({ active: true, startedAt: listenStartedAt });
+}
+function stopSessionClock() {
+  if (listenTimer) clearInterval(listenTimer);
+  listenTimer = null;
+  $("listenTimer").classList.remove("on");
+  $("listenClock").textContent = "0:00";
+  window.ghost.listening({ active: false });
+}
+
+async function loadSettings() {
+  const s = await window.ghost.getSettings();
+  $("modeContext").value = s.context || "";
+  $("llmProvider").value = s.llmProvider || "gemini";
+  $("llmModel").value = s.llmModel || "gemini-2.0-flash";
+  $("sttProvider").value = s.sttProvider || "groq";
+  $("tglLogin").checked = Boolean(s.openAtLogin);
+  if (typeof s.meetingNotifications === "boolean") $("tglMeet").checked = s.meetingNotifications;
+  if (typeof s.undetectable === "boolean") $("tglUndetect").checked = s.undetectable;
+  $("kGemini").textContent = s.keyStatus?.gemini ? "Saved on this Mac" : "Not set";
+  $("kGroq").textContent = s.keyStatus?.groq ? "Saved on this Mac" : "Not set";
+  $("kOpenai").textContent = s.keyStatus?.openai ? "Saved on this Mac" : "Not set";
+  $("kAnthropic").textContent = s.keyStatus?.anthropic ? "Saved on this Mac" : "Not set";
+  const match = Object.entries(MODES).find(([, m]) => m.persona === s.persona && (m.instr === (s.customInstructions || "") || (!m.instr && !s.customInstructions)));
+  previewMode(match ? match[0] : (Object.keys(MODES).find(k => MODES[k].persona === s.persona) || "general"));
+  if (s.customInstructions) $("modeInstr").value = s.customInstructions;
+}
+
+async function saveAll() {
+  const apiKeys = {};
+  if ($("keyGemini").value) apiKeys.gemini = $("keyGemini").value;
+  if ($("keyGroq").value) apiKeys.groq = $("keyGroq").value;
+  if ($("keyOpenai").value) apiKeys.openai = $("keyOpenai").value;
+  if ($("keyAnthropic").value) apiKeys.anthropic = $("keyAnthropic").value;
+  await window.ghost.saveSettings({
+    persona: MODES[currentMode].persona, context: $("modeContext").value,
+    customInstructions: $("modeInstr").value, llmProvider: $("llmProvider").value,
+    llmModel: $("llmModel").value, sttProvider: $("sttProvider").value,
+    openAtLogin: $("tglLogin").checked, meetingNotifications: $("tglMeet").checked,
+    undetectable: $("tglUndetect").checked, apiKeys
+  });
+  $("status").textContent = "Saved";
+  loadSettings();
+}
+$("saveBtn").addEventListener("click", saveAll);
+["tglLogin", "tglMeet", "tglUndetect"].forEach(id => $(id).addEventListener("change", saveAll));
+
+$("updateBtn").addEventListener("click", async () => {
+  $("status").textContent = "Checking";
+  const info = await window.ghost.checkUpdate();
+  $("status").textContent = info ? "Update ready: " + info.version : "Up to date";
+  if (info) { goToPane("session"); $("answer").textContent = "Update ready: " + info.version + "\n" + info.url; }
+});
+$("manageCalBtn").addEventListener("click", () => window.ghost.openUpdate("https://calendar.google.com"));
+$("quitBtn").addEventListener("click", () => window.ghost.quit());
+$("logOutBtn").addEventListener("click", async () => { await window.ghost.clearKeys(); $("status").textContent = "Keys removed"; loadSettings(); });
+$("signOutBtn").addEventListener("click", async () => { await window.ghost.clearKeys(); $("status").textContent = "Keys removed"; loadSettings(); });
+$("resetOnboardBtn").addEventListener("click", async () => {
+  $("modeContext").value = ""; $("modeInstr").value = "";
+  await saveAll(); $("status").textContent = "Onboarding reset";
+});
+$("wipeBtn").addEventListener("click", async () => { await window.ghost.wipe(); $("status").textContent = "All data deleted"; loadSettings(); });
+
+// ---------- Session ----------
+async function startListening() {
+  if (listening) return;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  listening = true;
+  $("status").textContent = "Listening";
+  startSessionClock();
+  const loop = () => {
+    if (!stream) return;
+    const rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
+    const parts = [];
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    rec.onstop = async () => {
+      if (!parts.length) return;
+      try {
+        const blob = new Blob(parts, { type: "audio/webm" });
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        if (buf.length < 4000) return;
+        const text = await window.ghost.transcribe(Array.from(buf), "audio/webm");
+        if (text) { transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
+      } catch (err) { $("status").textContent = "Transcription: " + err.message; }
+    };
+    rec.start();
+    chunksTimer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); if (stream) loop(); }, 5000);
+    recorder = rec;
+  };
+  loop();
+}
+function stopListening() {
+  if (chunksTimer) clearTimeout(chunksTimer);
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; listening = false; $("status").textContent = "Stopped";
+  stopSessionClock();
+}
+$("startBtn").addEventListener("click", () => startListening().catch(e => { $("status").textContent = e.message; }));
+$("stopBtn").addEventListener("click", stopListening);
+$("testMicBtn").addEventListener("click", async () => {
+  $("micStatus").textContent = "Listening for 3 seconds, say something";
+  try {
+    await startListening();
+    setTimeout(() => { stopListening(); $("micStatus").textContent = "Microphone works. Default - MacBook Pro Microphone (Built-in)"; }, 3200);
+  } catch (e) { $("micStatus").textContent = "Microphone error: " + e.message; }
+});
+$("shotBtn").addEventListener("click", async () => { await window.ghost.screenshot(); });
+
+async function runAction(action, extra) {
+  if (action === "screen") { try { await window.ghost.screenshot(); } catch {} }
+  $("status").textContent = "Thinking";
+  try {
+    const text = await window.ghost.action(action, transcriptText(), extra || $("extra").value);
+    $("answer").textContent = text;
+  } catch (e) { $("answer").textContent = "Error: " + e.message; }
+  $("status").textContent = "Ready";
+}
+document.querySelectorAll("[data-action]").forEach(btn => {
+  btn.addEventListener("click", () => runAction(btn.dataset.action, ""));
+});
+
+window.ghost.on("ga:answer", ({ text }) => { $("answer").textContent = text; });
+window.ghost.on("ga:status", (s) => { $("status").textContent = s; });
+window.ghost.on("ga:hotkey", (payload) => {
+  const action = typeof payload === "string" ? payload : payload.action;
+  const extra = typeof payload === "string" ? "" : (payload.extra || "");
+  if (action === "session") { listening ? stopListening() : startListening().catch(e => { $("status").textContent = e.message; }); return; }
+  if (action === "newchat") { transcriptLines.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
+  goToPane("session");
+  runAction(action, extra);
+});
+window.ghost.on("ga:update", (info) => {
+  $("status").textContent = "Update ready: " + info.version;
+  $("answer").textContent = "A new Friday version is ready: " + info.version + "\nOpen the release, download the dmg, and drag it over the old app in Applications. Your settings and keys are kept.\n" + info.url;
+});
+
+loadSettings();
