@@ -1,0 +1,24 @@
+// Thin bridge. Renderer never gets Node, keys, or raw IPC.
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("ghost", {
+  getSettings: () => ipcRenderer.invoke("ga:getSettings"),
+  saveSettings: (patch) => ipcRenderer.invoke("ga:saveSettings", patch),
+  transcribe: (audioArray, mimeType) => ipcRenderer.invoke("ga:transcribe", { audio: audioArray, mimeType }),
+  action: (action, transcript, extra) => ipcRenderer.invoke("ga:action", { action, transcript, extra }),
+  screenshot: () => ipcRenderer.invoke("ga:screenshot"),
+  setOpacity: (v) => ipcRenderer.invoke("ga:setOpacity", v),
+  quit: () => ipcRenderer.invoke("ga:quit"),
+  openUpdate: (url) => ipcRenderer.invoke("ga:openUpdate", url),
+  overlayAction: (action, extra) => ipcRenderer.invoke("ga:fromOverlay", { action, extra }),
+  screenMode: (on) => ipcRenderer.invoke("ga:screenMode", on),
+  listening: (payload) => ipcRenderer.invoke("ga:listening", payload),
+  checkUpdate: () => ipcRenderer.invoke("ga:checkUpdate"),
+  quit: () => ipcRenderer.invoke("ga:quit"),
+  clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),
+  wipe: () => ipcRenderer.invoke("ga:wipe"),
+  on: (channel, fn) => {
+    const allowed = ["ga:answer", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening"];
+    if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
+  }
+});
