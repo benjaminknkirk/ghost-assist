@@ -17,6 +17,7 @@ const llm = require("./llm");
 const stt = require("./stt");
 const { DeepgramStream } = require("./stt-stream");
 const { ACTIONS, buildSystemPrompt } = require("../prompts/prompts");
+const localModes = require("./local-modes");
 const { checkForUpdate } = require("./update");
 const usage = require("./usage");
 const models = require("./models");
@@ -275,7 +276,11 @@ app.whenReady().then(() => {
   globalShortcut.register("Shift+CommandOrControl+Up", () => sendOverlay("ga:scroll", -1));
   globalShortcut.register("Shift+CommandOrControl+Down", () => sendOverlay("ga:scroll", 1));
 
-  ipcMain.handle("ga:getSettings", () => store.publicView(settings));
+  ipcMain.handle("ga:getSettings", () => {
+    const view = store.publicView(settings);
+    view.localModes = localModes.list();
+    return view;
+  });
   ipcMain.handle("ga:saveSettings", (_e, patch) => {
     const { apiKeys, ...rest } = patch || {};
     settings = { ...settings, ...rest };
@@ -284,7 +289,9 @@ app.whenReady().then(() => {
     }
     store.save(settings);
     try { app.setLoginItemSettings({ openAtLogin: Boolean(settings.openAtLogin) }); } catch {}
-    return store.publicView(settings);
+    const view = store.publicView(settings);
+    view.localModes = localModes.list();
+    return view;
   });
   ipcMain.handle("ga:transcribe", async (_e, { audio, mimeType }) => {
     const text = await stt.transcribe({ settings, getKey: store.getKey, audioBuffer: Buffer.from(audio), mimeType });

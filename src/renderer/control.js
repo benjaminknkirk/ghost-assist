@@ -151,6 +151,32 @@ const MODES = {
 let currentMode = "general";
 let latestFileInfo = {};
 
+// Modes loaded from friday-local-modes.json on this Mac (for example
+// modes copied over from another app). They join the built-in list
+// with a star icon and behave the same way when activated.
+function mergeLocalModes(list) {
+  if (!Array.isArray(list)) return;
+  const box = $("modeList");
+  for (const lm of list) {
+    if (!lm || !lm.key || MODES[lm.key]) continue;
+    MODES[lm.key] = { label: lm.label, persona: lm.persona || "meeting", desc: lm.desc || "", instr: lm.context || "", local: true };
+    if (box) {
+      const item = document.createElement("div");
+      item.className = "modeItem";
+      item.dataset.mode = lm.key;
+      const icon = document.createElement("span");
+      icon.className = "mic2";
+      icon.textContent = "★";
+      const name = document.createElement("span");
+      name.textContent = lm.label;
+      item.appendChild(icon);
+      item.appendChild(name);
+      item.addEventListener("click", () => previewMode(lm.key));
+      box.appendChild(item);
+    }
+  }
+}
+
 function renderModeFiles(key) {
   const box = $("modeFiles");
   box.innerHTML = "";
@@ -279,6 +305,7 @@ function stopSessionClock() {
 async function loadSettings() {
   const s = await window.ghost.getSettings();
   latestFileInfo = s.fileInfo || {};
+  mergeLocalModes(s.localModes);
   $("modeContext").value = s.context || "";
   $("llmProvider").value = s.llmProvider || "gemini";
   await populateModels(s.llmProvider || "gemini", s.llmModel);
