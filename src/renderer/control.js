@@ -127,7 +127,7 @@ async function loadSettings() {
   const s = await window.ghost.getSettings();
   $("modeContext").value = s.context || "";
   $("llmProvider").value = s.llmProvider || "gemini";
-  $("llmModel").value = s.llmModel || "gemini-2.0-flash";
+  $("llmModel").value = s.llmModel || "gemini-3.8-flash";
   $("sttProvider").value = s.sttProvider || "groq";
   $("tglLogin").checked = Boolean(s.openAtLogin);
   if (typeof s.meetingNotifications === "boolean") $("tglMeet").checked = s.meetingNotifications;

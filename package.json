@@ -67,7 +67,7 @@
     "dist:mac:dir": "electron-builder --mac dir",
     "start": "electron ."
   },
-  "version": "0.5.2",
+  "version": "0.5.3",
   "dependencies": {
     "ws": "^8.18.0"
   }

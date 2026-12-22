@@ -6,7 +6,7 @@ const { app, safeStorage } = require("electron");
 
 const DEFAULTS = {
   llmProvider: "gemini",        // gemini | openai | anthropic | ollama
-  llmModel: "gemini-2.0-flash",
+  llmModel: "gemini-3.8-flash",
   sttProvider: "groq",          // groq | openai | deepgram (streaming)
   persona: "interview",
   context: "",
