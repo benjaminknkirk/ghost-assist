@@ -62,6 +62,7 @@ let elapsedBase = 0;
 let startedAt = 0;
 let sessTimer = null;
 const transcriptStore = [];
+let interimLine = "";
 
 function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
@@ -79,7 +80,7 @@ function stopTick() { if (sessTimer) clearInterval(sessTimer); sessTimer = null;
 function renderTranscript() {
   const box = $("transcriptLines");
   box.innerHTML = "";
-  if (!transcriptStore.length) {
+  if (!transcriptStore.length && !interimLine) {
     const d = document.createElement("div");
     d.id = "transcriptEmpty";
     d.textContent = "Nothing transcribed yet. Speech from the session will appear here.";
@@ -91,9 +92,19 @@ function renderTranscript() {
     div.className = "tline";
     const sp = document.createElement("span");
     sp.className = "sp";
-    sp.textContent = (l.speaker === "you" ? "You: " : "Them: ");
+    sp.textContent = (l.speaker === "you" ? "You: " : l.speaker === "sys" ? "" : "Them: ");
     div.appendChild(sp);
     div.appendChild(document.createTextNode(l.text));
+    box.appendChild(div);
+  }
+  if (interimLine) {
+    const div = document.createElement("div");
+    div.className = "tline interim";
+    const sp = document.createElement("span");
+    sp.className = "sp";
+    sp.textContent = "You: ";
+    div.appendChild(sp);
+    div.appendChild(document.createTextNode(interimLine));
     box.appendChild(div);
   }
   $("transcriptPanel").scrollTop = $("transcriptPanel").scrollHeight;
@@ -111,6 +122,7 @@ window.ghost.on("ga:transcript", (p) => {
   if (!p || !Array.isArray(p.lines)) return;
   transcriptStore.length = 0;
   for (const l of p.lines) transcriptStore.push(l);
+  interimLine = p.interim || "";
   if ($("transcriptPanel").classList.contains("open")) renderTranscript();
 });
 

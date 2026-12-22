@@ -7,7 +7,7 @@ const { app, safeStorage } = require("electron");
 const DEFAULTS = {
   llmProvider: "gemini",        // gemini | openai | anthropic | ollama
   llmModel: "gemini-2.0-flash",
-  sttProvider: "groq",          // groq | openai
+  sttProvider: "groq",          // groq | openai | deepgram (streaming)
   persona: "interview",
   context: "",
   customInstructions: "",
@@ -58,7 +58,7 @@ function getKey(settings, provider) {
 function publicView(settings) {
   const { keys, ...rest } = settings;
   const keyStatus = {};
-  for (const p of ["gemini", "groq", "openai", "anthropic"]) keyStatus[p] = Boolean(keys && keys[p]);
+  for (const p of ["gemini", "groq", "openai", "anthropic", "deepgram"]) keyStatus[p] = Boolean(keys && keys[p]);
   return { ...rest, keyStatus };
 }
 

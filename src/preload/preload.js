@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld("ghost", {
   getSettings: () => ipcRenderer.invoke("ga:getSettings"),
   saveSettings: (patch) => ipcRenderer.invoke("ga:saveSettings", patch),
   transcribe: (audioArray, mimeType) => ipcRenderer.invoke("ga:transcribe", { audio: audioArray, mimeType }),
+  sttStart: () => ipcRenderer.invoke("ga:sttStart"),
+  sttStop: () => ipcRenderer.invoke("ga:sttStop"),
+  streamAudio: (buf) => ipcRenderer.send("ga:sttAudio", buf),
   action: (action, transcript, extra) => ipcRenderer.invoke("ga:action", { action, transcript, extra }),
   screenshot: () => ipcRenderer.invoke("ga:screenshot"),
   setOpacity: (v) => ipcRenderer.invoke("ga:setOpacity", v),
@@ -21,7 +24,7 @@ contextBridge.exposeInMainWorld("ghost", {
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),
   wipe: () => ipcRenderer.invoke("ga:wipe"),
   on: (channel, fn) => {
-    const allowed = ["ga:answer", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening"];
+    const allowed = ["ga:answer", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening", "ga:sttResult", "ga:sttError"];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   }
 });

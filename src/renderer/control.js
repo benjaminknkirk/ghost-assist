@@ -55,9 +55,21 @@ $("activateBtn").addEventListener("click", async () => {
 });
 
 // ---------- Settings ----------
+let interimText = "";
 function renderTranscript() {
-  $("transcript").textContent = transcriptLines.map(l => (l.speaker === "you" ? "You: " : "Them: ") + l.text).join("\n");
-  if (window.ghost.transcript) window.ghost.transcript({ lines: transcriptLines });
+  const lines = transcriptLines.map(l => (l.speaker === "you" ? "You: " : l.speaker === "sys" ? "" : "Them: ") + l.text);
+  if (interimText) lines.push("You: " + interimText);
+  $("transcript").textContent = lines.join("\n");
+  if (window.ghost.transcript) window.ghost.transcript({ lines: transcriptLines, interim: interimText });
+}
+let lastSttError = "";
+function noteSttError(msg) {
+  $("status").textContent = "Transcription: " + msg;
+  if (msg !== lastSttError) {
+    lastSttError = msg;
+    transcriptLines.push({ speaker: "sys", text: "Transcription problem: " + msg });
+    renderTranscript();
+  }
 }
 function transcriptText() { return transcriptLines.map(l => l.text).join("\n"); }
 function fmtElapsed(ms) {
@@ -101,6 +113,7 @@ async function loadSettings() {
   if (typeof s.undetectable === "boolean") $("tglUndetect").checked = s.undetectable;
   $("kGemini").textContent = s.keyStatus?.gemini ? "Saved on this Mac" : "Not set";
   $("kGroq").textContent = s.keyStatus?.groq ? "Saved on this Mac" : "Not set";
+  $("kDeepgram").textContent = s.keyStatus?.deepgram ? "Saved on this Mac" : "Not set";
   $("kOpenai").textContent = s.keyStatus?.openai ? "Saved on this Mac" : "Not set";
   $("kAnthropic").textContent = s.keyStatus?.anthropic ? "Saved on this Mac" : "Not set";
   const match = Object.entries(MODES).find(([, m]) => m.persona === s.persona && (m.instr === (s.customInstructions || "") || (!m.instr && !s.customInstructions)));
@@ -112,6 +125,7 @@ async function saveAll() {
   const apiKeys = {};
   if ($("keyGemini").value) apiKeys.gemini = $("keyGemini").value;
   if ($("keyGroq").value) apiKeys.groq = $("keyGroq").value;
+  if ($("keyDeepgram").value) apiKeys.deepgram = $("keyDeepgram").value;
   if ($("keyOpenai").value) apiKeys.openai = $("keyOpenai").value;
   if ($("keyAnthropic").value) apiKeys.anthropic = $("keyAnthropic").value;
   await window.ghost.saveSettings({
@@ -156,14 +170,69 @@ function captureLoop() {
       const buf = new Uint8Array(await blob.arrayBuffer());
       if (buf.length < 4000) return;
       const text = await window.ghost.transcribe(Array.from(buf), "audio/webm");
-      if (text) { transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
-    } catch (err) { $("status").textContent = "Transcription: " + err.message; }
+      if (text) { lastSttError = ""; transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
+    } catch (err) { noteSttError(err.message); }
   };
   rec.start();
   chunksTimer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); if (stream) captureLoop(); }, 5000);
   recorder = rec;
 }
+// ---------- Streaming transcription (Deepgram) ----------
+// The mic is tapped as raw 16 kHz PCM and forwarded to the main process,
+// which owns the Deepgram websocket. Interim results render live;
+// utterances commit to the transcript when Deepgram ends them.
+let audioCtx = null, srcNode = null, procNode = null, silentGain = null;
+let pendingFinal = "";
+function isStreaming() { return $("sttProvider").value === "deepgram"; }
+async function startStreaming() {
+  await window.ghost.sttStart();
+  audioCtx = new AudioContext({ sampleRate: 16000 });
+  srcNode = audioCtx.createMediaStreamSource(stream);
+  procNode = audioCtx.createScriptProcessor(1024, 1, 1);
+  silentGain = audioCtx.createGain();
+  silentGain.gain.value = 0;
+  procNode.onaudioprocess = (e) => {
+    const f32 = e.inputBuffer.getChannelData(0);
+    const i16 = new Int16Array(f32.length);
+    for (let i = 0; i < f32.length; i++) {
+      const s = Math.max(-1, Math.min(1, f32[i]));
+      i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    window.ghost.streamAudio(new Uint8Array(i16.buffer));
+  };
+  srcNode.connect(procNode);
+  procNode.connect(silentGain);
+  silentGain.connect(audioCtx.destination);
+}
+function stopStreaming() {
+  try { if (procNode) procNode.disconnect(); } catch {}
+  try { if (srcNode) srcNode.disconnect(); } catch {}
+  try { if (silentGain) silentGain.disconnect(); } catch {}
+  if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+  procNode = null; srcNode = null; silentGain = null;
+  interimText = ""; pendingFinal = "";
+  if (window.ghost.sttStop) window.ghost.sttStop().catch(() => {});
+}
+window.ghost.on("ga:sttResult", ({ text, isFinal, speechFinal }) => {
+  lastSttError = "";
+  if (isFinal) {
+    pendingFinal = pendingFinal ? pendingFinal + " " + text : text;
+    if (speechFinal) {
+      transcriptLines.push({ speaker: "you", text: pendingFinal });
+      pendingFinal = "";
+      interimText = "";
+    } else {
+      interimText = pendingFinal;
+    }
+  } else {
+    interimText = pendingFinal ? pendingFinal + " " + text : text;
+  }
+  renderTranscript();
+});
+window.ghost.on("ga:sttError", (m) => noteSttError(m));
+
 function haltCapture() {
+  stopStreaming();
   if (chunksTimer) clearTimeout(chunksTimer);
   if (recorder && recorder.state !== "inactive") { try { recorder.stop(); } catch {} }
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -173,18 +242,30 @@ async function startListening() {
   if (paused) return resumeListening();
   if (listening) return;
   stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  try {
+    if (isStreaming()) await startStreaming(); else captureLoop();
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop()); stream = null;
+    noteSttError(e.message);
+    return;
+  }
   listening = true;
   $("status").textContent = "Listening";
   startSessionClock();
-  captureLoop();
 }
 async function resumeListening() {
   if (!paused) return;
   paused = false;
   stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  try {
+    if (isStreaming()) await startStreaming(); else captureLoop();
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop()); stream = null; paused = true;
+    noteSttError(e.message);
+    return;
+  }
   $("status").textContent = "Listening";
   startSessionClock();
-  captureLoop();
 }
 function pauseListening() {
   if (!listening || paused) return;

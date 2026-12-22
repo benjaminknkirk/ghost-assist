@@ -328,6 +328,7 @@
           <select class="txt" id="sttProvider">
             <option value="groq">Groq Whisper</option>
             <option value="openai">OpenAI Whisper</option>
+            <option value="deepgram">Deepgram (streaming, fastest)</option>
           </select>
         </div>
       </div>
@@ -335,6 +336,7 @@
       <div class="card">
         <div class="rowline"><div class="grow"><div class="t">Gemini API key</div><div class="d" id="kGemini"></div></div><input class="txt inline" id="keyGemini" type="password" placeholder="Paste once, stored encrypted"></div>
         <div class="rowline"><div class="grow"><div class="t">Groq API key, for transcription</div><div class="d" id="kGroq"></div></div><input class="txt inline" id="keyGroq" type="password" placeholder="Groq free tier works"></div>
+        <div class="rowline"><div class="grow"><div class="t">Deepgram API key, for streaming transcription</div><div class="d" id="kDeepgram"></div></div><input class="txt inline" id="keyDeepgram" type="password" placeholder="Deepgram free tier works"></div>
         <div class="rowline"><div class="grow"><div class="t">OpenAI API key</div><div class="d" id="kOpenai"></div></div><input class="txt inline" id="keyOpenai" type="password"></div>
         <div class="rowline"><div class="grow"><div class="t">Anthropic API key</div><div class="d" id="kAnthropic"></div></div><input class="txt inline" id="keyAnthropic" type="password"></div>
       </div>
@@ -366,6 +368,16 @@
 
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Faster streaming<span class="lm">v0.5.1 · December 22, 2026</span></div>
+        <div class="ls">Streaming gets closer to live.</div>
+        <ul><li>Live words now appear in the bar's Transcript panel as you speak, dimmed until the sentence lands</li><li>Audio ships in smaller slices, cutting the built-in delay</li><li>Deepgram model upgraded to Nova-3</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Streaming transcription<span class="lm">v0.5.0 · December 22, 2026</span></div>
+        <div class="ls">Friday can now stream your mic to Deepgram, so words appear as you speak instead of in 5 second blocks.</div>
+        <ul><li>New transcription provider: Deepgram (streaming, fastest), with live interim text while you talk</li><li>Utterances commit to the transcript when you pause, and flow to the bar's Transcript panel</li><li>Transcription problems now show in the transcript itself instead of failing silently</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">The session bar, mirrored<span class="lm">v0.4.4 · December 22, 2026</span></div>
         <div class="ls">Friday's bar now behaves like Cluely's while a session runs.</div>

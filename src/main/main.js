@@ -7,6 +7,7 @@ const path = require("path");
 const store = require("./store");
 const llm = require("./llm");
 const stt = require("./stt");
+const { DeepgramStream } = require("./stt-stream");
 const { ACTIONS, buildSystemPrompt } = require("../prompts/prompts");
 const { checkForUpdate } = require("./update");
 const { shell } = require("electron");
@@ -131,6 +132,26 @@ app.whenReady().then(() => {
     const text = await stt.transcribe({ settings, getKey: store.getKey, audioBuffer: Buffer.from(audio), mimeType });
     return text;
   });
+  let dgStream = null;
+  let dgKeepAlive = null;
+  const stopStream = () => {
+    if (dgKeepAlive) { clearInterval(dgKeepAlive); dgKeepAlive = null; }
+    if (dgStream) { dgStream.close(); dgStream = null; }
+  };
+  ipcMain.handle("ga:sttStart", () => {
+    const key = store.getKey(settings, "deepgram");
+    if (!key) throw new Error("No Deepgram key set for transcription");
+    stopStream();
+    dgStream = new DeepgramStream(key, {
+      onResult: (r) => { if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttResult", r); },
+      onError: (m) => { if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send("ga:sttError", m); }
+    });
+    dgStream.connect();
+    dgKeepAlive = setInterval(() => { if (dgStream) dgStream.keepAlive(); }, 5000);
+    return true;
+  });
+  ipcMain.on("ga:sttAudio", (_e, buf) => { if (dgStream && buf) dgStream.send(Buffer.from(buf)); });
+  ipcMain.handle("ga:sttStop", () => { stopStream(); return true; });
   ipcMain.handle("ga:action", async (_e, { action, transcript, extra }) => runAction(action, transcript, extra));
   ipcMain.handle("ga:screenshot", async () => captureScreenshot());
   ipcMain.handle("ga:screenMode", async (_e, on) => {
