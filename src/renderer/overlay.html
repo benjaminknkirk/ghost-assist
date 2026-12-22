@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friday</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: transparent; color: #f2f4f6; }
+  #bar { background: rgba(38,35,33,0.85); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; overflow: hidden; -webkit-app-region: drag; box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+  #askRow { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px 18px; background: rgba(88,82,77,0.55); }
+  #ask { flex: 1; background: transparent; border: 0; outline: 0; color: #f2f4f6; font-size: 16px; -webkit-app-region: no-drag; }
+  #ask::placeholder { color: rgba(235,240,245,0.55); }
+  #sendBtn { width: 38px; height: 38px; border-radius: 9px; border: 0; background: rgba(255,255,255,0.22); color: #fff; font-size: 17px; cursor: pointer; -webkit-app-region: no-drag; }
+  #toolRow { display: flex; align-items: center; padding: 10px 14px; background: rgba(24,22,20,0.72); }
+  .tbtn { background: transparent; border: 0; color: rgba(240,244,248,0.85); cursor: pointer; padding: 6px 9px; border-radius: 8px; -webkit-app-region: no-drag; display: flex; align-items: center; }
+  .tbtn:hover { background: rgba(255,255,255,0.10); }
+  .tbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tbtn { position: relative; }
+  .tbtn[data-tip]:hover::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 11px); left: 50%; transform: translateX(-50%); background: rgba(18,16,14,0.96); color: #fff; font-size: 13px; padding: 7px 12px; border-radius: 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 6; }
+  .tbtn[data-tip]:hover::after { content: ""; position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: rgba(18,16,14,0.96); border-bottom: 0; pointer-events: none; z-index: 6; }
+  .tbtn.active { background: rgba(255,255,255,0.16); }
+  #recChip { display: none; align-items: center; gap: 6px; font-size: 13px; color: rgba(240,244,248,0.9); font-variant-numeric: tabular-nums; margin-right: 4px; }
+  #recChip.on { display: flex; }
+  #recDot { width: 8px; height: 8px; border-radius: 50%; background: #ff453a; animation: recpulse 1.2s ease-in-out infinite; }
+  @keyframes recpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  #leftMark { margin-right: auto; }
+  #centerTools { display: flex; gap: 2px; margin: 0 auto; }
+  #rightTools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  #historyBtn { font-size: 13.5px; color: rgba(240,244,248,0.85); }
+  #chevBtn { width: 34px; height: 30px; border-radius: 8px; background: rgba(255,255,255,0.16); border: 0; color: #fff; cursor: pointer; -webkit-app-region: no-drag; }
+  #panel { display: none; border-top: 1px solid rgba(255,255,255,0.08); background: rgba(30,28,26,0.94); padding: 12px 16px; max-height: 260px; overflow: auto; -webkit-app-region: no-drag; }
+  #panel.open { display: block; }
+  #status { font-size: 11px; color: rgba(220,228,235,0.55); margin-bottom: 5px; }
+  #answer { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; }
+  .histItem { border-top: 1px solid rgba(255,255,255,0.07); padding: 8px 0; font-size: 12.5px; white-space: pre-wrap; color: rgba(235,240,245,0.85); }
+  .histItem:first-of-type { border-top: 0; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div id="askRow">
+    <input id="ask" placeholder="Ask or search anything" autocomplete="off">
+    <button id="sendBtn" title="Ask">&#8629;</button>
+  </div>
+  <div id="toolRow">
+    <span class="tbtn" id="leftMark" title="Friday">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/></svg>
+    </span>
+    <span id="centerTools">
+      <button class="tbtn" id="screenBtn" data-tip="Does not use screen">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-7 7"/></svg>
+      </button>
+      <button class="tbtn" id="eyeBtn" data-tip="Detectable">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button class="tbtn" id="gridBtn" title="Toggle answer panel">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+      </button>
+      <button class="tbtn" id="waveBtn" data-tip="Start Audio Session">
+        <svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>
+      </button>
+    </span>
+    <span id="rightTools">
+      <span id="recChip"><span id="recDot"></span><span id="recTime">0:00</span></span>
+      <button class="tbtn" id="historyBtn">History</button>
+      <button id="chevBtn" title="History">&#8964;</button>
+    </span>
+  </div>
+  <div id="panel">
+    <div id="status">Friday ready</div>
+    <div id="answer">Ask anything above, or press the waveform for a suggestion from the live transcript.</div>
+    <div id="history"></div>
+  </div>
+</div>
+<script src="overlay.js"></script>
+</body>
+</html>
