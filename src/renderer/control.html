@@ -373,6 +373,11 @@
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Answers, live and backed up<span class="lm">v0.7.0 · December 22, 2026</span></div>
+        <div class="ls">Answers stream in as they are written, and Friday covers for a provider having a bad day.</div>
+        <ul><li>Answers now appear word by word as the model writes them, in the settings window and the bar, instead of all at once at the end</li><li>If your chosen provider fails, Friday quietly answers with another saved key and tells you in the status line which one stepped in</li><li>Auto-suggest: turn it on in the Session pane and Friday drafts a reply on its own whenever the other side finishes a thought</li><li>Sessions save as readable files in Documents, in a Friday Sessions folder, automatically when you stop, or any time with the Save session button</li><li>Friday notices the meeting you are in from your calendar and gives the model its title, calendar, and location</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Hear the other side<span class="lm">v0.6.0 · December 22, 2026</span></div>
         <div class="ls">Friday hears both sides of the call, and your week at a glance.</div>
         <ul><li>A tiny ScreenCaptureKit helper, built with the app, captures macOS system audio during Deepgram sessions, no BlackHole routing needed</li><li>System audio streams to Deepgram as Them, next to your mic as You, in the transcript and the bar</li><li>Turn it off any time with the system audio toggle in the Session pane</li><li>The same helper reads your Mac Calendar through EventKit, so the Calendar pane now shows today and the next 7 days</li></ul>
@@ -443,6 +448,10 @@
           <div class="grow"><div class="t">Hear the other side (system audio)</div><div class="d">Capture macOS system audio during Deepgram sessions and transcribe it as Them. The first use may ask for Screen &amp; System Audio Recording permission.</div></div>
           <label class="toggle"><input type="checkbox" id="tglSysAudio" checked><span class="track"></span></label>
         </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Auto-suggest answers</div><div class="d">When the other side finishes talking, Friday drafts a suggested reply on its own.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglAutoSuggest"><span class="track"></span></label>
+        </div>
       </div>
       <h2 class="section">Live transcript</h2>
       <div class="card"><div id="transcript"></div></div>
@@ -454,6 +463,7 @@
         <button class="btn" id="shotBtn">Capture screen</button>
         <button class="btn" data-action="screen">Screen answer</button>
         <button class="btn" data-action="notes">Notes</button>
+        <button class="btn" id="saveSessionBtn">Save session</button>
       </div>
       <h2 class="section">Answer</h2>
       <div class="card"><div id="answer"></div></div>

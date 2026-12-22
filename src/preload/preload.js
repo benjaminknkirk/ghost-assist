@@ -21,13 +21,14 @@ contextBridge.exposeInMainWorld("ghost", {
   checkUpdate: () => ipcRenderer.invoke("ga:checkUpdate"),
   getUsage: () => ipcRenderer.invoke("ga:usage"),
   listModels: (provider) => ipcRenderer.invoke("ga:listModels", provider),
-  getCalendar: () => ipcRenderer.invoke("ga:getCalendar"),
+  getCalendar: (force) => ipcRenderer.invoke("ga:getCalendar", force),
+  saveSession: (payload) => ipcRenderer.invoke("ga:saveSession", payload),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),
   wipe: () => ipcRenderer.invoke("ga:wipe"),
   on: (channel, fn) => {
-    const allowed = ["ga:answer", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening", "ga:sttResult", "ga:sttError"];
+    const allowed = ["ga:answer", "ga:answerChunk", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening", "ga:sttResult", "ga:sttError"];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   }
 });

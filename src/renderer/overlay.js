@@ -9,9 +9,11 @@ let dimmed = false;
 function openPanel() { $("panel").classList.add("open"); syncHeight(); }
 function togglePanel() { $("panel").classList.toggle("open"); syncHeight(); }
 
+let streamingAnswerText = "";
 function askNow() {
   const text = $("ask").value.trim();
   openPanel();
+  streamingAnswerText = "";
   $("status").textContent = "Thinking";
   window.ghost.overlayAction("ask", text);
   if (text) $("ask").value = "";
@@ -36,8 +38,14 @@ $("eyeBtn").addEventListener("click", () => {
   $("eyeBtn").dataset.tip = dimmed ? "Undetectable" : "Detectable";
 });
 
+window.ghost.on("ga:answerChunk", ({ text }) => {
+  openPanel();
+  streamingAnswerText += text || "";
+  $("answer").textContent = streamingAnswerText;
+});
 window.ghost.on("ga:answer", ({ action, text }) => {
   openPanel();
+  streamingAnswerText = "";
   $("answer").textContent = text;
   historyItems.unshift((action || "answer") + ": " + text);
   if (historyItems.length > 12) historyItems.pop();
@@ -166,4 +174,4 @@ window.ghost.on("ga:listening", (p) => {
 });
 
 window.ghost.on("ga:scroll", (dir) => { $("panel").scrollBy({ top: dir * 120, behavior: "smooth" }); });
-window.ghost.on("ga:clear", () => { $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; interimLines.you = ""; interimLines.them = ""; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });
+window.ghost.on("ga:clear", () => { streamingAnswerText = ""; $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; interimLines.you = ""; interimLines.them = ""; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });

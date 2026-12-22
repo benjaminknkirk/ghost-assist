@@ -8,6 +8,9 @@ let listening = false;
 let listenStartedAt = 0;
 let listenTimer = null;
 const transcriptLines = [];
+const sessionAnswers = [];
+let answerInFlight = false;
+let streamingAnswerText = "";
 
 const $ = (id) => document.getElementById(id);
 
@@ -104,7 +107,7 @@ async function loadCalendar(force) {
   list.innerHTML = "";
   status.textContent = "Loading your calendar...";
   let result = null;
-  try { result = await window.ghost.getCalendar(); } catch (e) { result = { error: e.message }; }
+  try { result = await window.ghost.getCalendar(force); } catch (e) { result = { error: e.message }; }
   if (!result || result.error) {
     status.textContent = ((result && result.error) || "Calendar could not be read.") +
       " Access is granted in System Settings under Privacy and Security, Calendars.";
@@ -196,6 +199,10 @@ function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
+function elapsedNow() {
+  if (!listening) return 0;
+  return paused ? elapsedBase : Date.now() - listenStartedAt;
+}
 let paused = false;
 let elapsedBase = 0;
 function startSessionClock() {
@@ -232,6 +239,7 @@ async function loadSettings() {
   if (typeof s.meetingNotifications === "boolean") $("tglMeet").checked = s.meetingNotifications;
   if (typeof s.undetectable === "boolean") $("tglUndetect").checked = s.undetectable;
   $("tglSysAudio").checked = s.captureSystemAudio !== false;
+  $("tglAutoSuggest").checked = Boolean(s.autoSuggest);
   $("kGemini").textContent = s.keyStatus?.gemini ? "Saved on this Mac" : "Not set";
   $("kGroq").textContent = s.keyStatus?.groq ? "Saved on this Mac" : "Not set";
   $("kDeepgram").textContent = s.keyStatus?.deepgram ? "Saved on this Mac" : "Not set";
@@ -280,13 +288,14 @@ async function saveAll() {
     customInstructions: $("modeInstr").value, llmProvider: $("llmProvider").value,
     llmModel: $("llmModel").value, sttProvider: $("sttProvider").value,
     openAtLogin: $("tglLogin").checked, meetingNotifications: $("tglMeet").checked,
-    undetectable: $("tglUndetect").checked, captureSystemAudio: $("tglSysAudio").checked, apiKeys
+    undetectable: $("tglUndetect").checked, captureSystemAudio: $("tglSysAudio").checked,
+    autoSuggest: $("tglAutoSuggest").checked, apiKeys
   });
   $("status").textContent = "Saved";
   loadSettings();
 }
 $("saveBtn").addEventListener("click", saveAll);
-["tglLogin", "tglMeet", "tglUndetect", "tglSysAudio"].forEach(id => $(id).addEventListener("change", saveAll));
+["tglLogin", "tglMeet", "tglUndetect", "tglSysAudio", "tglAutoSuggest"].forEach(id => $(id).addEventListener("change", saveAll));
 
 $("updateBtn").addEventListener("click", async () => {
   $("status").textContent = "Checking";
@@ -316,7 +325,7 @@ function captureLoop() {
       const buf = new Uint8Array(await blob.arrayBuffer());
       if (buf.length < 4000) return;
       const text = await window.ghost.transcribe(Array.from(buf), "audio/webm");
-      if (text) { lastSttError = ""; transcriptLines.push({ speaker: "them", text }); renderTranscript(); }
+      if (text) { lastSttError = ""; transcriptLines.push({ speaker: "them", text, atMs: elapsedNow() }); renderTranscript(); maybeAutoSuggest(); }
     } catch (err) { noteSttError(err.message); }
   };
   rec.start();
@@ -368,9 +377,10 @@ window.ghost.on("ga:sttResult", ({ text, isFinal, speechFinal, speaker }) => {
   if (isFinal) {
     pendingBySpeaker[who] = pendingBySpeaker[who] ? pendingBySpeaker[who] + " " + text : text;
     if (speechFinal) {
-      transcriptLines.push({ speaker: who, text: pendingBySpeaker[who] });
+      transcriptLines.push({ speaker: who, text: pendingBySpeaker[who], atMs: elapsedNow() });
       pendingBySpeaker[who] = "";
       interimBySpeaker[who] = "";
+      if (who === "them") maybeAutoSuggest();
     } else {
       interimBySpeaker[who] = pendingBySpeaker[who];
     }
@@ -428,10 +438,35 @@ function stopListening() {
   haltCapture();
   listening = false; paused = false; $("status").textContent = "Stopped";
   stopSessionClock();
+  saveSession(false);
 }
 $("startBtn").addEventListener("click", () => startListening().catch(e => { $("status").textContent = e.message; }));
 $("pauseBtn").addEventListener("click", () => { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); });
 $("stopBtn").addEventListener("click", stopListening);
+
+// ---------- Save session ----------
+// The main process writes the Markdown file (Documents/Friday
+// Sessions) and hands back its path, which shows in the status pill.
+async function saveSession(manual) {
+  const lines = transcriptLines.filter(l => l.text && l.text.trim());
+  if (!lines.length) {
+    if (manual) $("status").textContent = "Nothing to save yet";
+    return;
+  }
+  try {
+    const res = await window.ghost.saveSession({ lines, answers: sessionAnswers });
+    if (res && res.path) {
+      const shown = "Saved: " + res.path;
+      $("status").textContent = shown;
+      setTimeout(() => {
+        if ($("status").textContent === shown) $("status").textContent = listening ? "Listening" : "Ready";
+      }, 4000);
+    }
+  } catch (e) {
+    if (manual) $("status").textContent = "Save failed: " + e.message;
+  }
+}
+$("saveSessionBtn").addEventListener("click", () => saveSession(true));
 $("testMicBtn").addEventListener("click", async () => {
   $("micStatus").textContent = "Listening for 3 seconds, say something";
   try {
@@ -441,27 +476,62 @@ $("testMicBtn").addEventListener("click", async () => {
 });
 $("shotBtn").addEventListener("click", async () => { await window.ghost.screenshot(); });
 
+// ---------- Auto-suggest ----------
+// When the other side finishes an utterance, give them a short beat,
+// then draft a suggestion without being asked. Never while an answer
+// is already on its way.
+let autoSuggestTimer = null;
+function maybeAutoSuggest() {
+  const tgl = $("tglAutoSuggest");
+  if (!tgl || !tgl.checked) return;
+  if (!listening || answerInFlight) return;
+  if (autoSuggestTimer) clearTimeout(autoSuggestTimer);
+  autoSuggestTimer = setTimeout(() => {
+    autoSuggestTimer = null;
+    if (!listening || answerInFlight) return;
+    if (!$("tglAutoSuggest").checked) return;
+    runAction("suggest", "");
+  }, 1200);
+}
+
 async function runAction(action, extra) {
+  if (answerInFlight) return;
   if (action === "screen") { try { await window.ghost.screenshot(); } catch {} }
+  answerInFlight = true;
+  streamingAnswerText = "";
   $("status").textContent = "Thinking";
   try {
     const text = await window.ghost.action(action, transcriptText(), extra || $("extra").value);
     $("answer").textContent = text;
-  } catch (e) { $("answer").textContent = "Error: " + e.message; }
-  $("status").textContent = "Ready";
+    // The main process sends the closing status itself ("Ready", or a
+    // note naming the fallback provider that stepped in).
+  } catch (e) {
+    $("answer").textContent = "Error: " + e.message;
+    $("status").textContent = "Error";
+  } finally {
+    answerInFlight = false;
+  }
 }
 document.querySelectorAll("[data-action]").forEach(btn => {
   btn.addEventListener("click", () => runAction(btn.dataset.action, ""));
 });
 
-window.ghost.on("ga:answer", ({ text }) => { $("answer").textContent = text; });
+window.ghost.on("ga:answerChunk", ({ text }) => {
+  streamingAnswerText += text || "";
+  $("answer").textContent = streamingAnswerText;
+});
+window.ghost.on("ga:answer", ({ action, text }) => {
+  streamingAnswerText = "";
+  $("answer").textContent = text;
+  if (text) sessionAnswers.push({ action: action || "", text });
+});
 window.ghost.on("ga:status", (s) => { $("status").textContent = s; });
 window.ghost.on("ga:hotkey", (payload) => {
   const action = typeof payload === "string" ? payload : payload.action;
   const extra = typeof payload === "string" ? "" : (payload.extra || "");
   if (action === "session") { listening ? stopListening() : startListening().catch(e => { $("status").textContent = e.message; }); return; }
   if (action === "pause") { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); return; }
-  if (action === "newchat") { transcriptLines.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
+  if (action === "newchat") { transcriptLines.length = 0; sessionAnswers.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
   goToPane("session");
   runAction(action, extra);
 });

@@ -64,19 +64,113 @@ async function captureScreenshot() {
   return screenshots.length;
 }
 
+// ---------- Calendar cache and meeting context ----------
+// The native helper reads the Mac Calendar app (EventKit) when run with
+// the "calendar" argument. Results are cached for 5 minutes so actions
+// can ask "what meeting is this" without spawning the helper each time.
+function sysAudioHelperPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "sysaudio")
+    : path.join(__dirname, "..", "..", "build", "sysaudio");
+}
+
+function fetchCalendarRaw() {
+  const helperPath = sysAudioHelperPath();
+  if (!fs.existsSync(helperPath)) {
+    return Promise.resolve({ error: "Calendar helper not found at " + helperPath });
+  }
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let proc = null;
+    try {
+      proc = spawn(helperPath, ["calendar"], { stdio: ["ignore", "pipe", "pipe"] });
+    } catch (err) {
+      resolve({ error: err.message });
+      return;
+    }
+    proc.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    proc.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-2000); });
+    proc.on("error", (err) => resolve({ error: err.message }));
+    proc.on("close", (code) => {
+      let parsed = null;
+      try { parsed = JSON.parse(stdout.trim()); } catch {}
+      if (Array.isArray(parsed)) { resolve({ events: parsed }); return; }
+      if (parsed && typeof parsed.error === "string") { resolve({ error: parsed.error }); return; }
+      if (code !== 0) {
+        const detail = stderr.replace(/\s+/g, " ").trim();
+        resolve({ error: detail || ("Calendar helper exited with code " + code) });
+        return;
+      }
+      resolve({ error: "Calendar helper returned unreadable output." });
+    });
+  });
+}
+
+let calendarCache = { at: 0, events: null };
+async function fetchCalendar(force) {
+  if (!force && calendarCache.events && Date.now() - calendarCache.at < 5 * 60 * 1000) {
+    return { events: calendarCache.events };
+  }
+  const res = await fetchCalendarRaw();
+  if (res.events) calendarCache = { at: Date.now(), events: res.events };
+  return res;
+}
+
+// The event happening now, or starting within the next 15 minutes.
+function currentMeetingFrom(events) {
+  if (!Array.isArray(events)) return null;
+  const now = Date.now();
+  const soon = now + 15 * 60 * 1000;
+  for (const ev of events) {
+    const start = new Date(ev.startISO).getTime();
+    const end = new Date(ev.endISO).getTime();
+    if (Number.isNaN(start) || Number.isNaN(end)) continue;
+    if ((start <= now && end >= now) || (start > now && start <= soon)) return ev;
+  }
+  return null;
+}
+
+async function currentMeeting() {
+  const res = await fetchCalendar(false);
+  return currentMeetingFrom(res.events);
+}
+
+function meetingContextBlock(ev) {
+  if (!ev) return "";
+  const lines = ["Meeting context:", "Current meeting: " + (ev.title || "Untitled event")];
+  if (ev.calendar) lines.push("Calendar: " + ev.calendar);
+  if (ev.location) lines.push("Location: " + ev.location);
+  return lines.join("\n");
+}
+
+function fmtElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
 async function runAction(actionKey, transcriptText, extraText) {
   const action = ACTIONS[actionKey];
   if (!action) throw new Error("Unknown action " + actionKey);
-  const system = buildSystemPrompt(settings);
+  const meeting = await currentMeeting().catch(() => null);
+  const system = buildSystemPrompt(settings, meetingContextBlock(meeting));
   if (useScreen && actionKey !== "screen") { try { await captureScreenshot(); } catch {} }
   const image = (actionKey === "screen" || useScreen) ? screenshots[screenshots.length - 1] : undefined;
   const user = [action.instruction, "", "Transcript:", transcriptText || "(empty)",
     extraText ? "\nUser note: " + extraText : ""].join("\n");
   sendOverlay("ga:status", "Thinking");
-  const text = await llm.answer({ settings, getKey: store.getKey, system, user, imageBase64: image });
+  const result = await llm.answerWithFallback({
+    settings, getKey: store.getKey, system, user, imageBase64: image,
+    onDelta: (delta) => sendOverlay("ga:answerChunk", { action: actionKey, text: delta })
+  });
+  const text = result.text;
   if (overlayWin && !overlayWin.isDestroyed()) { const b = overlayWin.getBounds(); overlayWin.setBounds({ ...b, height: 400 }); }
   sendOverlay("ga:answer", { action: actionKey, text });
-  sendOverlay("ga:status", "Ready");
+  if (result.failedProvider) {
+    sendOverlay("ga:status", "Answered by " + llm.providerLabel(result.providerUsed) + ", " + llm.providerLabel(result.failedProvider) + " failed");
+  } else {
+    sendOverlay("ga:status", "Ready");
+  }
   return text;
 }
 
@@ -154,10 +248,6 @@ app.whenReady().then(() => {
     const clean = String(detail || "unknown error").replace(/\s+/g, " ").trim();
     sendSttError("System audio unavailable: " + clean);
   };
-  const sysAudioHelperPath = () => app.isPackaged
-    ? path.join(process.resourcesPath, "sysaudio")
-    : path.join(__dirname, "..", "..", "build", "sysaudio");
-
   const stopStream = () => {
     if (dgKeepAlive) { clearInterval(dgKeepAlive); dgKeepAlive = null; }
     if (sysProcess) {
@@ -234,37 +324,49 @@ app.whenReady().then(() => {
   });
   ipcMain.on("ga:sttAudio", (_e, buf) => { if (dgStream && buf) dgStream.send(Buffer.from(buf)); });
   ipcMain.handle("ga:sttStop", () => { stopStream(); return true; });
-  ipcMain.handle("ga:getCalendar", async () => {
-    const helperPath = sysAudioHelperPath();
-    if (!fs.existsSync(helperPath)) {
-      return { error: "Calendar helper not found at " + helperPath };
+  ipcMain.handle("ga:getCalendar", async (_e, force) => fetchCalendar(Boolean(force)));
+  ipcMain.handle("ga:saveSession", async (_e, payload) => {
+    const lines = (payload && Array.isArray(payload.lines)) ? payload.lines : [];
+    const answers = (payload && Array.isArray(payload.answers)) ? payload.answers : [];
+    const meeting = await currentMeeting().catch(() => null);
+    const title = (meeting && meeting.title) || "Session";
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+      " " + pad(now.getHours()) + pad(now.getMinutes());
+    const safeTitle = String(title).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim() || "Session";
+    const dir = path.join(app.getPath("documents"), "Friday Sessions");
+    fs.mkdirSync(dir, { recursive: true });
+    let file = path.join(dir, stamp + " " + safeTitle + ".md");
+    if (fs.existsSync(file)) {
+      file = path.join(dir, stamp + " " + safeTitle + " " + pad(now.getSeconds()) + "s.md");
     }
-    return new Promise((resolve) => {
-      let stdout = "";
-      let stderr = "";
-      let proc = null;
-      try {
-        proc = spawn(helperPath, ["calendar"], { stdio: ["ignore", "pipe", "pipe"] });
-      } catch (err) {
-        resolve({ error: err.message });
-        return;
+    const out = [];
+    out.push("# " + title);
+    out.push("");
+    out.push(now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }) +
+      ", " + now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+    out.push("");
+    out.push("## Transcript");
+    out.push("");
+    for (const l of lines) {
+      const label = l.speaker === "you" ? "You" : l.speaker === "sys" ? "" : "Them";
+      const ts = typeof l.atMs === "number" ? "[" + fmtElapsed(l.atMs) + "] " : "";
+      out.push(ts + (label ? label + ": " : "") + (l.text || ""));
+      out.push("");
+    }
+    if (answers.length) {
+      out.push("## Answers");
+      out.push("");
+      for (const a of answers) {
+        out.push("### " + ((ACTIONS[a.action] && ACTIONS[a.action].label) || a.action || "Answer"));
+        out.push("");
+        out.push(a.text || "");
+        out.push("");
       }
-      proc.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
-      proc.stderr.on("data", (chunk) => { stderr = (stderr + chunk.toString()).slice(-2000); });
-      proc.on("error", (err) => resolve({ error: err.message }));
-      proc.on("close", (code) => {
-        let parsed = null;
-        try { parsed = JSON.parse(stdout.trim()); } catch {}
-        if (Array.isArray(parsed)) { resolve({ events: parsed }); return; }
-        if (parsed && typeof parsed.error === "string") { resolve({ error: parsed.error }); return; }
-        if (code !== 0) {
-          const detail = stderr.replace(/\s+/g, " ").trim();
-          resolve({ error: detail || ("Calendar helper exited with code " + code) });
-          return;
-        }
-        resolve({ error: "Calendar helper returned unreadable output." });
-      });
-    });
+    }
+    fs.writeFileSync(file, out.join("\n"), "utf8");
+    return { path: file };
   });
   ipcMain.handle("ga:action", async (_e, { action, transcript, extra }) => runAction(action, transcript, extra));
   ipcMain.handle("ga:screenshot", async () => captureScreenshot());
