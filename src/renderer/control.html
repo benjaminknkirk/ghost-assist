@@ -132,6 +132,7 @@
     <div class="nav" data-pane="shortcuts"><span class="ic gray">&#9000;</span>Keyboard Shortcuts</div>
     <div class="nav" data-pane="security"><span class="ic gray">&#128273;</span>Security</div>
     <div class="nav" data-pane="billing"><span class="ic green">&#128179;</span>Billing</div>
+    <div class="nav" data-pane="usage"><span class="ic green">&#128202;</span>Usage</div>
     <div class="nav" data-pane="about"><span class="ic blue">i</span>About</div>
     <div class="nav" data-pane="session"><span class="ic dark">&#127908;</span>Session</div>
     <div id="sideFoot"><span>&#9673;</span> Friday <span class="pill" id="status">Ready</span></div>
@@ -366,8 +367,21 @@
       <div style="text-align:center;margin-top:16px" class="muted">&#128179;&nbsp; No billing details, Friday is free</div>
     </div>
 
+    <div class="pane" id="pane-usage">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Usage</span></div>
+      <div style="font-size:15px;font-weight:600">API usage</div>
+      <div class="muted" style="margin:3px 0 14px">What each of your keys has used, read straight from the provider. <span id="usageChecked"></span></div>
+      <div id="usageList"></div>
+      <div class="btnrow"><button class="btn" id="usageRefreshBtn">Refresh</button></div>
+    </div>
+
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Usage tab<span class="lm">v0.5.2 · December 22, 2026</span></div>
+        <div class="ls">See what your keys are using, without leaving Friday.</div>
+        <ul><li>New Usage tab in Settings covering every saved key</li><li>Deepgram shows live credit remaining and the last 30 days of transcription</li><li>Providers without a usage API say so plainly and point to their console</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Faster streaming<span class="lm">v0.5.1 · December 22, 2026</span></div>
         <div class="ls">Streaming gets closer to live.</div>

@@ -18,9 +18,30 @@ function goToPane(name) {
   document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
   const pane = $("pane-" + name);
   if (pane) pane.classList.add("active");
+  if (name === "usage") loadUsage(false);
 }
 document.querySelectorAll(".nav").forEach(nav => nav.addEventListener("click", () => goToPane(nav.dataset.pane)));
 $("profileRow").addEventListener("click", () => goToPane("account"));
+
+// ---------- Usage ----------
+let usageLoaded = false;
+async function loadUsage(force) {
+  if (usageLoaded && !force) return;
+  usageLoaded = true;
+  const list = $("usageList");
+  list.innerHTML = '<div class="muted">Checking your providers...</div>';
+  try {
+    const rows = await window.ghost.getUsage();
+    list.innerHTML = rows.map(r =>
+      '<div class="card" style="margin-bottom:12px"><div class="rowline"><div class="grow"><div class="t">' +
+      r.name + "</div>" + r.lines.map(l => '<div class="d">' + l + "</div>").join("") +
+      '</div><span class="val">' + r.badge + "</span></div></div>").join("");
+    $("usageChecked").textContent = "Last checked " + new Date().toLocaleTimeString();
+  } catch (e) {
+    list.innerHTML = '<div class="muted">Usage check failed: ' + e.message + "</div>";
+  }
+}
+$("usageRefreshBtn").addEventListener("click", () => loadUsage(true));
 
 // ---------- Modes ----------
 const MODES = {

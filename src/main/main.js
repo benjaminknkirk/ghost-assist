@@ -10,6 +10,7 @@ const stt = require("./stt");
 const { DeepgramStream } = require("./stt-stream");
 const { ACTIONS, buildSystemPrompt } = require("../prompts/prompts");
 const { checkForUpdate } = require("./update");
+const usage = require("./usage");
 const { shell } = require("electron");
 // Keep the original userData folder after the rename to Friday, so
 // saved settings, context, and API keys carry over.
@@ -173,6 +174,7 @@ app.whenReady().then(() => {
   ipcMain.handle("ga:quit", () => app.quit());
   ipcMain.handle("ga:openUpdate", (_e, url) => { if (url) shell.openExternal(url); });
   ipcMain.handle("ga:version", () => app.getVersion());
+  ipcMain.handle("ga:usage", async () => usage.report(settings, store.getKey));
   ipcMain.handle("ga:checkUpdate", async () => {
     const info = await checkForUpdate(app.getVersion());
     if (info) sendOverlay("ga:update", info);

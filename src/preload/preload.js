@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("ghost", {
   transcript: (payload) => ipcRenderer.invoke("ga:transcriptPush", payload),
   overlayHeight: (h) => ipcRenderer.invoke("ga:overlayHeight", h),
   checkUpdate: () => ipcRenderer.invoke("ga:checkUpdate"),
+  getUsage: () => ipcRenderer.invoke("ga:usage"),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),
