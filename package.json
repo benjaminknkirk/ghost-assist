@@ -77,8 +77,10 @@
     "predist:mac:dir": "npm run build:sysaudio",
     "start": "electron ."
   },
-  "version": "0.7.0",
+  "version": "0.7.1",
   "dependencies": {
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5",
     "ws": "^8.18.0"
   }
 }

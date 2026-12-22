@@ -116,6 +116,12 @@
   .logCard .lm { color: var(--muted); font-size: 12.5px; font-weight: 400; margin-left: 8px; }
   .logCard .ls { font-size: 13.5px; margin-top: 4px; color: #E4DFDA; }
   .logCard ul { margin: 8px 0 0; padding-left: 16px; color: #CFC9C3; font-size: 13px; line-height: 1.55; }
+  /* Mode reference files */
+  .modeFileRow { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 9px; padding: 8px 12px; margin-top: 8px; font-size: 13.5px; }
+  .modeFileRow .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modeFileRow .fmeta { color: var(--muted); font-size: 12.5px; }
+  .modeFileRow .fremove { background: none; border: 0; color: var(--muted); font-size: 15px; cursor: pointer; padding: 2px 4px; }
+  .modeFileRow .fremove:hover { color: var(--text); }
 </style>
 </head>
 <body>
@@ -269,7 +275,9 @@
           <div class="dlabel">Instructions</div>
           <textarea class="txt" id="modeInstr" style="min-height:56px"></textarea>
           <div class="dlabel">Reference files</div>
-          <div class="muted" id="modeRefs" style="font-size:13.5px">No files attached. Create a mode to add your own documents and context.</div>
+          <div class="muted" style="font-size:13.5px">Friday reads these when this mode is active. PDF, Word, and text files.</div>
+          <div id="modeFiles"></div>
+          <div style="margin-top:10px"><button class="btn" id="attachFilesBtn">Attach files</button></div>
           <div class="dlabel">Your context</div>
           <textarea class="txt" id="modeContext" placeholder="Brief and position heavy. Your resume details go here, not in every answer."></textarea>
           <p class="muted" style="margin-top:14px">For a specific task, choose a template on the left or start with New Mode.</p>
@@ -372,6 +380,11 @@
 
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Reference files in Modes<span class="lm">v0.7.1 · December 22, 2026</span></div>
+        <div class="ls">Give a mode its own documents, and Friday answers with them in mind.</div>
+        <ul><li>Attach files to any mode in Settings: a resume on Interview, a job description on Recruiter Screen, notes on Lecture</li><li>PDF, Word, and plain text files work; Friday reads the text out of them when you attach</li><li>Up to 5 files per mode, and removing one is a single click</li><li>The files belong to the mode, so they only come along when that mode is active</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Answers, live and backed up<span class="lm">v0.7.0 · December 22, 2026</span></div>
         <div class="ls">Answers stream in as they are written, and Friday covers for a provider having a bad day.</div>

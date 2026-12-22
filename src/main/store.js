@@ -9,8 +9,10 @@ const DEFAULTS = {
   llmModel: "gemini-3.8-flash",
   sttProvider: "groq",          // groq | openai | deepgram (streaming)
   persona: "interview",
+  activeMode: "general",        // mode key chosen in the Modes pane
   context: "",
   customInstructions: "",
+  files: {},                    // modeKey -> [{ name, text, addedAt }] reference file texts, main process only
   autoSuggest: false,
   captureSystemAudio: true,
   openAtLogin: false,
@@ -57,10 +59,16 @@ function getKey(settings, provider) {
 }
 
 function publicView(settings) {
-  const { keys, ...rest } = settings;
+  const { keys, files, ...rest } = settings;
   const keyStatus = {};
   for (const p of ["gemini", "groq", "openai", "anthropic", "deepgram"]) keyStatus[p] = Boolean(keys && keys[p]);
-  return { ...rest, keyStatus };
+  // File texts stay in the main process like keys do; the renderer only
+  // gets names and sizes so it can list what is attached to each mode.
+  const fileInfo = {};
+  for (const [modeKey, list] of Object.entries(files || {})) {
+    fileInfo[modeKey] = (list || []).map(f => ({ name: f.name, chars: (f.text || "").length }));
+  }
+  return { ...rest, keyStatus, fileInfo };
 }
 
 module.exports = { load, save, setKey, getKey, publicView, DEFAULTS };

@@ -149,6 +149,46 @@ const MODES = {
   lecture:      { label: "Lecture", persona: "lecture", desc: "Lectures turned into clean notes, definitions, and likely exam points.", instr: "Turn the lecture into clean notes, definitions, and likely exam points." }
 };
 let currentMode = "general";
+let latestFileInfo = {};
+
+function renderModeFiles(key) {
+  const box = $("modeFiles");
+  box.innerHTML = "";
+  const list = latestFileInfo[key] || [];
+  if (!list.length) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.style.fontSize = "13.5px";
+    empty.style.marginTop = "8px";
+    empty.textContent = "No files attached to this mode yet.";
+    box.appendChild(empty);
+    return;
+  }
+  list.forEach((f, i) => {
+    const row = document.createElement("div");
+    row.className = "modeFileRow";
+    const name = document.createElement("span");
+    name.className = "fname";
+    name.textContent = f.name;
+    const meta = document.createElement("span");
+    meta.className = "fmeta";
+    meta.textContent = f.chars >= 1000 ? Math.round(f.chars / 100) / 10 + "k characters" : f.chars + " characters";
+    const remove = document.createElement("button");
+    remove.className = "fremove";
+    remove.textContent = "×";
+    remove.title = "Remove " + f.name;
+    remove.addEventListener("click", async () => {
+      const keep = currentMode;
+      await window.ghost.removeFile(keep, i);
+      await loadSettings();
+      previewMode(keep);
+    });
+    row.appendChild(name);
+    row.appendChild(meta);
+    row.appendChild(remove);
+    box.appendChild(row);
+  });
+}
 
 function previewMode(key) {
   currentMode = key;
@@ -158,7 +198,14 @@ function previewMode(key) {
   $("modeDesc").textContent = m.desc;
   $("modeInstr").value = m.instr;
   $("previewLabel").textContent = "Previewing " + m.label;
+  renderModeFiles(key);
 }
+$("attachFilesBtn").addEventListener("click", async () => {
+  const keep = currentMode;
+  await window.ghost.pickFiles(keep);
+  await loadSettings();
+  previewMode(keep);
+});
 document.querySelectorAll(".modeItem[data-mode]").forEach(el => el.addEventListener("click", () => previewMode(el.dataset.mode)));
 $("newModeBtn").addEventListener("click", () => { previewMode("general"); $("modeInstr").focus(); });
 $("activateBtn").addEventListener("click", async () => {
@@ -231,6 +278,7 @@ function stopSessionClock() {
 
 async function loadSettings() {
   const s = await window.ghost.getSettings();
+  latestFileInfo = s.fileInfo || {};
   $("modeContext").value = s.context || "";
   $("llmProvider").value = s.llmProvider || "gemini";
   await populateModels(s.llmProvider || "gemini", s.llmModel);
@@ -246,7 +294,9 @@ async function loadSettings() {
   $("kOpenai").textContent = s.keyStatus?.openai ? "Saved on this Mac" : "Not set";
   $("kAnthropic").textContent = s.keyStatus?.anthropic ? "Saved on this Mac" : "Not set";
   const match = Object.entries(MODES).find(([, m]) => m.persona === s.persona && (m.instr === (s.customInstructions || "") || (!m.instr && !s.customInstructions)));
-  previewMode(match ? match[0] : (Object.keys(MODES).find(k => MODES[k].persona === s.persona) || "general"));
+  const startMode = (s.activeMode && MODES[s.activeMode]) ? s.activeMode
+    : (match ? match[0] : (Object.keys(MODES).find(k => MODES[k].persona === s.persona) || "general"));
+  previewMode(startMode);
   if (s.customInstructions) $("modeInstr").value = s.customInstructions;
 }
 
@@ -284,7 +334,7 @@ async function saveAll() {
   if ($("keyOpenai").value) apiKeys.openai = $("keyOpenai").value;
   if ($("keyAnthropic").value) apiKeys.anthropic = $("keyAnthropic").value;
   await window.ghost.saveSettings({
-    persona: MODES[currentMode].persona, context: $("modeContext").value,
+    persona: MODES[currentMode].persona, activeMode: currentMode, context: $("modeContext").value,
     customInstructions: $("modeInstr").value, llmProvider: $("llmProvider").value,
     llmModel: $("llmModel").value, sttProvider: $("sttProvider").value,
     openAtLogin: $("tglLogin").checked, meetingNotifications: $("tglMeet").checked,

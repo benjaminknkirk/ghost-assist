@@ -9,12 +9,13 @@ const PERSONAS = {
   lecture: "You are helping the user follow a lecture or class. Explain ideas simply, one piece at a time, and flag anything that sounds like it will be tested or assigned."
 };
 
-function buildSystemPrompt({ persona, context, customInstructions }, meetingContext) {
+function buildSystemPrompt({ persona, context, customInstructions }, meetingContext, referenceContext) {
   const base = PERSONAS[persona] || PERSONAS.meeting;
   const parts = [base];
   if (context && context.trim()) parts.push("Context about the user and the role:\n" + context.trim());
   if (customInstructions && customInstructions.trim()) parts.push("Custom instructions:\n" + customInstructions.trim());
   if (meetingContext && meetingContext.trim()) parts.push(meetingContext.trim());
+  if (referenceContext && referenceContext.trim()) parts.push(referenceContext.trim());
   return parts.join("\n\n");
 }
 
