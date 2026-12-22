@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friday Settings</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg:#262322; --sidebar:#322F2C; --pane:#2A2725; --card:#3A3633; --card2:#332F2C;
+    --text:#F5F2EF; --muted:#A79E97; --line:rgba(255,255,255,0.06); --accent:#0A84FF;
+    --danger:#E0655F; --orange:#F5811F;
+  }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  #app { display: flex; height: 100vh; }
+  #sidebar { width: 245px; flex: 0 0 245px; background: var(--sidebar); padding: 14px 12px; display: flex; flex-direction: column; gap: 3px; overflow: auto; }
+  #search { background: rgba(255,255,255,0.08); border: 0; border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 13px; margin: 4px 0 12px; outline: 0; }
+  #search::placeholder { color: var(--muted); }
+  #profileRow { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 8px; cursor: pointer; margin-bottom: 10px; }
+  #profileRow:hover, #profileRow.active { background: rgba(255,255,255,0.09); }
+  #avatar { width: 38px; height: 38px; border-radius: 50%; background: #1F4E79; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: 0 0 38px; }
+  #profileRow .name { font-size: 14.5px; font-weight: 600; }
+  #profileRow .sub { font-size: 12px; color: var(--muted); }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .nav:hover { background: rgba(255,255,255,0.05); }
+  .nav.active { background: rgba(255,255,255,0.11); }
+  .nav .ic { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; flex: 0 0 26px; }
+  .ic.gray { background: #8E8E93; } .ic.red { background: #E5534B; } .ic.purple { background: #7D5CD6; }
+  .ic.blue { background: #2F7FD0; } .ic.green { background: #3D9970; } .ic.dark { background: #55524F; }
+  #sideFoot { margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
+  .pill { font-size: 11.5px; background: rgba(255,255,255,0.12); border-radius: 999px; padding: 3px 9px; color: var(--text); }
+  #main { flex: 1; overflow: auto; padding: 16px 26px 34px; background: var(--pane); }
+  .pane { display: none; max-width: 720px; margin: 0 auto; }
+  .pane.active { display: block; }
+  .pane.wide { max-width: 860px; }
+  .topbar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .chevs { display: flex; background: rgba(255,255,255,0.07); border-radius: 999px; padding: 5px 12px; gap: 14px; color: var(--muted); font-size: 15px; }
+  .topbar .ptitle { font-size: 16.5px; font-weight: 600; }
+  .hero { text-align: center; background: var(--card); border-radius: 14px; padding: 26px 22px 22px; margin-bottom: 22px; }
+  .hero .big { width: 62px; height: 62px; margin: 0 auto 10px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 30px; color: #fff; }
+  .hero .big.gear { background: linear-gradient(180deg,#EDEEF1,#9A9DA6); color: #3A3A3C; }
+  .hero .big.cal { background: linear-gradient(180deg,#F0564D,#D63A31); }
+  .hero .big.photo { width: 76px; height: 76px; border-radius: 50%; background: #1F4E79; font-size: 24px; font-weight: 700; }
+  .hero h1 { font-size: 23px; margin: 0 0 6px; font-weight: 600; }
+  .hero p { margin: 0 auto; color: var(--muted); font-size: 13.5px; line-height: 1.45; max-width: 460px; }
+  h2.section { font-size: 13px; color: var(--muted); font-weight: 500; margin: 20px 0 8px; }
+  .card { background: var(--card); border-radius: 12px; padding: 4px 16px; }
+  .rowline { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
+  .rowline:first-child { border-top: 0; }
+  .rowline .grow { flex: 1; min-width: 0; }
+  .rowline .t { font-size: 14.5px; font-weight: 500; }
+  .rowline .d { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .rowline .val { color: var(--muted); font-size: 13.5px; }
+  .rowline .ric { width: 34px; height: 34px; border-radius: 8px; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-size: 16px; flex: 0 0 34px; }
+  #listenTimer { display: none; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #listenTimer.on { display: flex; }
+  #listenTimer .recdot { width: 8px; height: 8px; border-radius: 50%; background: #ff453a; animation: recpulse 1.2s ease-in-out infinite; }
+  @keyframes recpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  button.btn { background: rgba(255,255,255,0.13); color: var(--text); border: 0; padding: 7px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+  button.btn.primary { background: var(--accent); color: #fff; }
+  button.btn:disabled { opacity: 0.55; cursor: default; }
+  .toggle { position: relative; width: 46px; height: 27px; flex: 0 0 46px; }
+  .toggle input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 2; }
+  .toggle .track { position: absolute; inset: 0; background: #57524E; border-radius: 999px; pointer-events: none; transition: 0.15s; }
+  .toggle .track:after { content: ""; position: absolute; width: 23px; height: 23px; border-radius: 50%; background: #fff; top: 2px; left: 2px; transition: 0.15s; }
+  .toggle input:checked + .track { background: var(--accent); }
+  .toggle input:checked + .track:after { left: 21px; }
+  label.f { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 14px 0 5px; }
+  input.txt, select.txt, textarea.txt { width: 100%; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.09); color: var(--text); border-radius: 8px; padding: 9px 10px; font-size: 13.5px; outline: 0; }
+  textarea.txt { min-height: 70px; }
+  select.txt { width: auto; min-width: 170px; }
+  select.txt option { color: #111; }
+  input.txt.inline { width: auto; flex: 1; }
+  #transcript, #answer { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; padding: 10px 0; }
+  #transcript { max-height: 200px; overflow: auto; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .chev { color: var(--muted); }
+  .danger { color: var(--danger); }
+  /* Modes */
+  #modesWrap { display: flex; gap: 0; }
+  #modeList { width: 218px; flex: 0 0 218px; padding-right: 18px; }
+  #modeDetail { flex: 1; border-left: 1px solid var(--line); padding-left: 22px; display: flex; flex-direction: column; min-height: 430px; }
+  .modeItem { display: flex; gap: 9px; align-items: center; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+  .modeItem:hover { background: rgba(255,255,255,0.05); }
+  .modeItem.active { background: rgba(255,255,255,0.11); }
+  .modeItem .mic2 { width: 22px; text-align: center; color: var(--muted); }
+  .catLabel { font-size: 12px; color: var(--muted); margin: 16px 0 6px; display: flex; align-items: center; gap: 8px; }
+  .catLabel:after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  #modeDetail h3 { margin: 2px 0 8px; font-size: 17px; }
+  #modeDetail .desc { color: #D8D2CC; font-size: 13.5px; line-height: 1.5; }
+  .dlabel { font-size: 13.5px; font-weight: 600; margin: 18px 0 5px; padding-top: 14px; border-top: 1px solid var(--line); }
+  #modeFoot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
+  /* Shortcuts table */
+  table.keys { width: 100%; border-collapse: collapse; }
+  table.keys th { color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 6px 0; text-align: left; }
+  table.keys th:last-child { text-align: right; }
+  table.keys td { padding: 11px 0; border-top: 1px solid var(--line); font-size: 14px; vertical-align: middle; }
+  table.keys td.k { text-align: right; white-space: nowrap; }
+  .kcap { display: inline-block; background: rgba(255,255,255,0.10); border-radius: 5px; padding: 2px 7px; font-size: 12.5px; margin-left: 4px; min-width: 24px; text-align: center; }
+  .reset { color: rgba(255,255,255,0.35); margin-left: 10px; font-size: 14px; }
+  .kicon { display: inline-block; width: 26px; color: var(--muted); }
+  /* Billing */
+  .planCard { max-width: 430px; margin: 14px auto 0; background: linear-gradient(180deg,#8E93B8,#6E7396); border-radius: 16px; padding: 20px; color: #fff; }
+  .planCard .prow { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .planCard .price { font-size: 32px; font-weight: 600; margin: 12px 0 4px; }
+  .planCard .price span { font-size: 14px; color: rgba(255,255,255,0.75); font-weight: 400; }
+  .planCard .feat { display: flex; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.25); font-size: 13.5px; }
+  .planCard .check { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; flex: 0 0 24px; font-size: 13px; }
+  .planCard .bigbtn { margin-top: 18px; width: 100%; background: rgba(255,255,255,0.55); color: #2A2725; border: 0; border-radius: 9px; padding: 10px; font-size: 14px; font-weight: 500; }
+  .tagpill { font-size: 11.5px; background: rgba(255,255,255,0.25); border-radius: 999px; padding: 3px 9px; }
+  .tagpill.orange { background: var(--orange); color: #fff; margin-left: auto; }
+  /* About changelog */
+  .logCard { background: var(--card); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; display: flex; gap: 14px; }
+  .logCard .lic { width: 38px; height: 38px; border-radius: 9px; background: rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: center; font-size: 17px; flex: 0 0 38px; }
+  .logCard .lh { font-size: 14.5px; font-weight: 600; }
+  .logCard .lm { color: var(--muted); font-size: 12.5px; font-weight: 400; margin-left: 8px; }
+  .logCard .ls { font-size: 13.5px; margin-top: 4px; color: #E4DFDA; }
+  .logCard ul { margin: 8px 0 0; padding-left: 16px; color: #CFC9C3; font-size: 13px; line-height: 1.55; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <input id="search" placeholder="Search">
+    <div id="profileRow">
+      <div id="avatar">BK</div>
+      <div><div class="name">Ben Kirk</div><div class="sub">Account Settings</div></div>
+    </div>
+    <div class="nav active" data-pane="general"><span class="ic gray">&#9881;</span>General</div>
+    <div class="nav" data-pane="calendar"><span class="ic red">&#128197;</span>Calendar</div>
+    <div class="nav" data-pane="modes"><span class="ic purple">&#9776;</span>Modes</div>
+    <div class="nav" data-pane="shortcuts"><span class="ic gray">&#9000;</span>Keyboard Shortcuts</div>
+    <div class="nav" data-pane="security"><span class="ic gray">&#128273;</span>Security</div>
+    <div class="nav" data-pane="billing"><span class="ic green">&#128179;</span>Billing</div>
+    <div class="nav" data-pane="about"><span class="ic blue">i</span>About</div>
+    <div class="nav" data-pane="session"><span class="ic dark">&#127908;</span>Session</div>
+    <div id="sideFoot"><span>&#9673;</span> Friday <span class="pill" id="status">Ready</span></div>
+  </div>
+
+  <div id="main">
+    <div class="pane" id="pane-account">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Account</span></div>
+      <div class="hero">
+        <div class="big photo">BK</div>
+        <h1>Ben Kirk</h1>
+        <p>Account Settings</p>
+      </div>
+      <h2 class="section">Personal information</h2>
+      <div class="card">
+        <div class="rowline"><span class="ric">&#128100;</span><div class="grow"><div class="t">Name</div></div><span class="val">Ben Kirk</span><span class="chev">&#8250;</span></div>
+        <div class="rowline"><span class="ric">&#9993;</span><div class="grow"><div class="t">Email</div></div><span class="val">benjaminknkirk@gmail.com</span></div>
+      </div>
+      <h2 class="section">Connected accounts</h2>
+      <div class="card">
+        <div class="rowline"><span class="ric" style="font-weight:700;color:#fff">G</span><div class="grow"><div class="t">Google</div></div><span class="val">benjaminknkirk@gmail.com</span><span class="pill">Connected</span></div>
+        <div class="rowline"><div class="grow"><div class="t">Manage connected accounts</div></div><span class="chev">&#8250;</span></div>
+      </div>
+      <div style="text-align:right;margin-top:18px"><button class="btn" id="signOutBtn">Sign out</button></div>
+      <p class="muted">Friday is a local app with no account. Sign out here just removes your saved API keys from this Mac.</p>
+    </div>
+
+    <div class="pane active" id="pane-general">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span></div>
+      <div class="hero">
+        <div class="big gear">&#9881;</div>
+        <h1>General</h1>
+        <p>Manage how Friday works on your Mac, including software updates, language, and audio.</p>
+      </div>
+      <h2 class="section">Software Update</h2>
+      <div class="card">
+        <div class="rowline">
+          <span class="ric">&#8681;</span>
+          <div class="grow"><div class="t">Friday</div><div class="d" id="versionLine">Version 0.4.0</div></div>
+          <button class="btn" id="updateBtn">Check for updates</button>
+        </div>
+      </div>
+      <h2 class="section">Preferences</h2>
+      <div class="card">
+        <div class="rowline">
+          <span class="ric">&#128065;</span>
+          <div class="grow"><div class="t">Undetectability</div><div class="d">Hide Friday from screen sharing and recordings.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglUndetect" checked><span class="track"></span></label>
+        </div>
+        <div class="rowline">
+          <span class="ric">&#9211;</span>
+          <div class="grow"><div class="t">Open at login</div><div class="d">Automatically open Friday when you log in.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglLogin"><span class="track"></span></label>
+        </div>
+        <div class="rowline">
+          <span class="ric">&#128197;</span>
+          <div class="grow"><div class="t">Meeting notifications</div><div class="d">Notify you one minute before scheduled meetings.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglMeet" checked><span class="track"></span></label>
+        </div>
+      </div>
+      <h2 class="section">Meetings</h2>
+      <div class="card">
+        <div class="rowline">
+          <div class="grow"><div class="t">Meeting usage</div><div class="d">Friday is free. Your plan includes unlimited meetings and audio sessions.</div></div>
+          <span class="val">Unlimited</span>
+        </div>
+      </div>
+      <h2 class="section">Language</h2>
+      <div class="card">
+        <div class="rowline">
+          <div class="grow"><div class="t">App language</div><div class="d">The language of Friday's menus and screens.</div></div>
+          <select class="txt" id="appLang"><option>System</option><option>English</option></select>
+        </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Transcription language</div><div class="d">Select the language you speak in meetings.</div></div>
+          <select class="txt" id="sttLang"><option>English (recommended)</option><option>Spanish</option><option>German</option><option>French</option></select>
+        </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Output language</div><div class="d">Your preferred language for AI and meeting notes.</div></div>
+          <select class="txt" id="outLang"><option>English</option><option>Spanish</option><option>German</option><option>French</option></select>
+        </div>
+      </div>
+      <h2 class="section">Audio</h2>
+      <div class="card">
+        <div class="rowline">
+          <div class="grow"><div class="t">Microphone Source</div><div class="d" id="micStatus">Default - MacBook Pro Microphone (Built-in)</div></div>
+          <button class="btn" id="testMicBtn">Test Microphone</button>
+        </div>
+      </div>
+      <h2 class="section">Account and app</h2>
+      <div class="card">
+        <div class="rowline"><div class="grow"><div class="t">Reset onboarding</div><div class="d">Clear your saved context and custom instructions.</div></div><button class="btn" id="resetOnboardBtn">Reset onboarding</button></div>
+        <div class="rowline"><div class="grow"><div class="t">Log out</div><div class="d">Remove your saved API keys from this Mac.</div></div><button class="btn" id="logOutBtn">Log out</button></div>
+        <div class="rowline"><div class="grow"><div class="t">Quit</div><div class="d">Quit Friday completely, including the floating bar.</div></div><button class="btn" id="quitBtn">Quit</button></div>
+      </div>
+      <p class="muted" style="margin-top:14px">Undetectability uses macOS content protection on the overlay. It is best effort, and Zoom only respects it in advanced capture mode with window filtering.</p>
+    </div>
+
+    <div class="pane" id="pane-calendar">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span></div>
+      <div class="hero">
+        <div class="big cal">&#128197;</div>
+        <h1>Calendar</h1>
+        <p>Connect your calendar to see upcoming meetings and get reminders before they start.</p>
+      </div>
+      <div class="card">
+        <div class="rowline">
+          <span class="ric" style="background:#2F7FD0;font-weight:700">21</span>
+          <div class="grow"><div class="t">benjaminknkirk@gmail.com</div><div class="d">Google Calendar</div></div>
+          <button class="btn" id="manageCalBtn">Manage</button>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:14px">Shown for parity with Cluely. Friday does not read your calendar yet, Manage opens Google Calendar in your browser.</p>
+    </div>
+
+    <div class="pane wide" id="pane-modes">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Modes</span></div>
+      <p class="muted" style="font-size:13.5px;margin:0 0 18px">Tailor Friday's responses with instructions and reference files. Preview a mode below, then activate it when you're ready.</p>
+      <div id="modesWrap">
+        <div id="modeList">
+          <div class="modeItem" id="newModeBtn"><span class="mic2">+</span>New Mode</div>
+          <div class="modeItem active" data-mode="general"><span class="mic2">&#128196;</span>General</div>
+          <div class="catLabel">Looking for work</div>
+          <div class="modeItem" data-mode="interview"><span class="mic2">&#127891;</span>Interview</div>
+          <div class="modeItem" data-mode="behavioral"><span class="mic2">&#128172;</span>Behavioral Interview</div>
+          <div class="modeItem" data-mode="coding"><span class="mic2">&lt;/&gt;</span>Coding Interview</div>
+          <div class="modeItem" data-mode="systemdesign"><span class="mic2">&#128421;</span>System Design</div>
+          <div class="modeItem" data-mode="case"><span class="mic2">&#128188;</span>Case Interview</div>
+          <div class="modeItem" data-mode="recruiter"><span class="mic2">&#128221;</span>Recruiter Screen</div>
+          <div class="catLabel">Everyday</div>
+          <div class="modeItem" data-mode="sales"><span class="mic2">&#128176;</span>Sales</div>
+          <div class="modeItem" data-mode="recruiting"><span class="mic2">&#128101;</span>Recruiting</div>
+          <div class="modeItem" data-mode="teammeet"><span class="mic2">&#128249;</span>Team Meet</div>
+          <div class="modeItem" data-mode="lecture"><span class="mic2">&#128214;</span>Lecture</div>
+        </div>
+        <div id="modeDetail">
+          <h3 id="modeName">General</h3>
+          <div class="desc" id="modeDesc"></div>
+          <div class="dlabel">Instructions</div>
+          <textarea class="txt" id="modeInstr" style="min-height:56px"></textarea>
+          <div class="dlabel">Reference files</div>
+          <div class="muted" id="modeRefs" style="font-size:13.5px">No files attached. Create a mode to add your own documents and context.</div>
+          <div class="dlabel">Your context</div>
+          <textarea class="txt" id="modeContext" placeholder="Brief and position heavy. Your resume details go here, not in every answer."></textarea>
+          <p class="muted" style="margin-top:14px">For a specific task, choose a template on the left or start with New Mode.</p>
+          <div id="modeFoot">
+            <div class="grow" style="flex:1"><div style="font-size:14px" id="previewLabel">Previewing General</div><div class="muted">Activate to use it in your conversations.</div></div>
+            <button class="btn primary" id="activateBtn">&#10003; Use this mode</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-shortcuts">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Keyboard Shortcuts</span></div>
+      <table class="keys">
+        <tr><th></th><th>Name</th><th>Hotkey</th></tr>
+        <tr><td><span class="kicon">&#128065;</span></td><td>Toggle visibility of Friday</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">\</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#128172;</span></td><td>Ask Friday about your screen or audio</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">&#8629;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#128172;</span></td><td>Start a new chat</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">R</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#9881;</span></td><td>Open Friday settings</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">,</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#127908;</span></td><td>Start or stop a Friday session</td><td class="k"><span class="kcap">&#8679;</span><span class="kcap">&#8984;</span><span class="kcap">\</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8593;</span></td><td>Move the window position up</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">&#8593;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8595;</span></td><td>Move the window position down</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">&#8595;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8592;</span></td><td>Move the window position left</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">&#8592;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8594;</span></td><td>Move the window position right</td><td class="k"><span class="kcap">&#8984;</span><span class="kcap">&#8594;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8593;</span></td><td>Scroll the response window up</td><td class="k"><span class="kcap">&#8679;</span><span class="kcap">&#8984;</span><span class="kcap">&#8593;</span><span class="reset">&#8635;</span></td></tr>
+        <tr><td><span class="kicon">&#8595;</span></td><td>Scroll the response window down</td><td class="k"><span class="kcap">&#8679;</span><span class="kcap">&#8984;</span><span class="kcap">&#8595;</span><span class="reset">&#8635;</span></td></tr>
+      </table>
+      <p class="muted" style="margin-top:14px">Click a hotkey to change it. Press Esc to cancel or Delete to clear. Use the reset arrow to restore its default.</p>
+      <p class="muted">Friday's hotkeys are fixed at these defaults for now, the table mirrors Cluely's list.</p>
+    </div>
+
+    <div class="pane" id="pane-security">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Security</span></div>
+      <p class="muted" style="font-size:13.5px;margin:0 0 6px">Your keys stay on this Mac, encrypted in the main process. They are never sent anywhere except the provider you pick. Friday has no account and no cloud sign-in.</p>
+      <h2 class="section">Providers</h2>
+      <div class="card">
+        <div class="rowline">
+          <div class="grow"><div class="t">Answer provider</div></div>
+          <select class="txt" id="llmProvider">
+            <option value="gemini">Gemini (free tier key)</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="ollama">Ollama (local, no key)</option>
+          </select>
+        </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Model</div></div>
+          <input class="txt inline" id="llmModel" value="gemini-2.0-flash">
+        </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Transcription provider</div></div>
+          <select class="txt" id="sttProvider">
+            <option value="groq">Groq Whisper</option>
+            <option value="openai">OpenAI Whisper</option>
+          </select>
+        </div>
+      </div>
+      <h2 class="section">API keys</h2>
+      <div class="card">
+        <div class="rowline"><div class="grow"><div class="t">Gemini API key</div><div class="d" id="kGemini"></div></div><input class="txt inline" id="keyGemini" type="password" placeholder="Paste once, stored encrypted"></div>
+        <div class="rowline"><div class="grow"><div class="t">Groq API key, for transcription</div><div class="d" id="kGroq"></div></div><input class="txt inline" id="keyGroq" type="password" placeholder="Groq free tier works"></div>
+        <div class="rowline"><div class="grow"><div class="t">OpenAI API key</div><div class="d" id="kOpenai"></div></div><input class="txt inline" id="keyOpenai" type="password"></div>
+        <div class="rowline"><div class="grow"><div class="t">Anthropic API key</div><div class="d" id="kAnthropic"></div></div><input class="txt inline" id="keyAnthropic" type="password"></div>
+      </div>
+      <div class="btnrow"><button class="btn primary" id="saveBtn">Save keys &amp; providers</button></div>
+      <h2 class="section">Active devices</h2>
+      <div class="card">
+        <div class="rowline"><span class="ric">&#128187;</span><div class="grow"><div class="t">Macintosh</div><div class="d">Friday 0.4.0 · This Mac</div></div><span class="val">This device</span></div>
+      </div>
+      <h2 class="section">Account</h2>
+      <div class="card">
+        <div class="rowline"><span class="ric">&#128465;</span><div class="grow"><div class="t danger">Delete all data</div><div class="d">Erase Friday's settings, context, and keys from this Mac.</div></div><button class="btn" id="wipeBtn">Delete all data</button></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-billing">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Billing</span></div>
+      <div style="font-size:15px;font-weight:600">Choose your plan</div>
+      <div class="muted" style="margin-top:3px">Current Plan: Free</div>
+      <div style="text-align:center;color:var(--muted);margin-top:20px;font-size:13.5px">&#9673;&nbsp; You have the best plan</div>
+      <div class="planCard">
+        <div class="prow"><span>Friday</span><span class="tagpill">Forever free</span><span class="tagpill orange">&#10003; Current</span></div>
+        <div class="price">$0 <span>/month</span></div>
+        <div class="feat"><span class="check">&#10003;</span><div><div>Bring your own keys</div><div style="color:rgba(255,255,255,0.75);font-size:12.5px">No subscription. You only pay your AI provider, if anything. Gemini and Groq both have free tiers.</div></div></div>
+        <div class="feat"><span class="check">&#10003;</span><div><div>Unlimited everything</div><div style="color:rgba(255,255,255,0.75);font-size:12.5px">Unlimited sessions, answers, and screen captures, because it runs on your Mac.</div></div></div>
+        <button class="bigbtn" disabled>&#10003; Current plan</button>
+      </div>
+      <div style="text-align:center;margin-top:16px" class="muted">&#128179;&nbsp; No billing details, Friday is free</div>
+    </div>
+
+    <div class="pane" id="pane-about">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">The full Cluely mirror<span class="lm">v0.4.0 · December 21, 2026</span></div>
+        <div class="ls">Friday now matches Cluely's interface page by page, walked through live on this Mac.</div>
+        <ul><li>Warm dark settings with the same sidebar, heroes, cards, and toggles</li><li>Modes with templates for interviews, cases, sales, and lectures</li><li>Cluely's full hotkey set, including moving and scrolling the bar</li><li>A real app icon, so Friday shows up properly in the Dock</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">A new name<span class="lm">v0.3.0 · December 21, 2026</span></div>
+        <div class="ls">Ghost Assist becomes Friday. Settings, context, and keys carry over.</div>
+        <ul><li>Renamed everywhere the name shows</li><li>Same app identity under the hood, so nothing resets</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">The Cluely look<span class="lm">v0.2.0 · December 21, 2026</span></div>
+        <div class="ls">The floating ask bar and settings sidebar arrive, modeled on Cluely's.</div>
+        <ul><li>Ask or search anything, with the icon toolbar and History</li><li>Settings window with General, Modes, Shortcuts, and Keys</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">First build<span class="lm">v0.1.0 · December 21, 2026</span></div>
+        <div class="ls">A working Cluely alternative, built from open source ideas with original code.</div>
+        <ul><li>Live transcription with Groq or OpenAI Whisper</li><li>Suggest, Ask, Screen, and Notes, powered by your own keys</li><li>Cloud updates through GitHub Releases</li></ul>
+      </div></div>
+    </div>
+
+    <div class="pane" id="pane-session">
+      <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Session</span></div>
+      <div class="card">
+        <div class="rowline">
+          <div class="grow"><div class="t">Microphone</div><div class="d">For the other side of a call, route system audio in with BlackHole, see the README.</div></div>
+          <button class="btn primary" id="startBtn">Start listening</button>
+          <button class="btn" id="stopBtn">Stop</button>
+          <span id="listenTimer"><span class="recdot"></span><span id="listenClock">0:00</span></span>
+        </div>
+      </div>
+      <h2 class="section">Live transcript</h2>
+      <div class="card"><div id="transcript"></div></div>
+      <label class="f">Extra note for the next answer</label>
+      <input class="txt" id="extra" placeholder="Optional, e.g. keep it to 30 seconds">
+      <div class="btnrow">
+        <button class="btn primary" data-action="suggest">Suggest</button>
+        <button class="btn" data-action="ask">Ask (full)</button>
+        <button class="btn" id="shotBtn">Capture screen</button>
+        <button class="btn" data-action="screen">Screen answer</button>
+        <button class="btn" data-action="notes">Notes</button>
+      </div>
+      <h2 class="section">Answer</h2>
+      <div class="card"><div id="answer"></div></div>
+    </div>
+  </div>
+</div>
+<script src="control.js"></script>
+</body>
+</html>
