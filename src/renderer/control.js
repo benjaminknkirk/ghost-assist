@@ -360,7 +360,18 @@ function noteSttError(msg) {
     renderTranscript();
   }
 }
-function transcriptText() { return transcriptLines.map(l => l.text).join("\n"); }
+function transcriptText() {
+  // What an assist sees: committed lines plus whatever is being said
+  // right now. The live partial (interimBySpeaker) holds the current
+  // uncommitted utterance, finished segments and all, so triggering
+  // mid-sentence answers from the words spoken so far instead of
+  // acting as if nothing has been said yet.
+  const lines = transcriptLines.map(l => speakerLabel(l.speaker) + l.text);
+  for (const speaker of ["you", "them"]) {
+    if (interimBySpeaker[speaker]) lines.push(speakerLabel(speaker) + interimBySpeaker[speaker] + " (still speaking)");
+  }
+  return lines.join("\n");
+}
 function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
