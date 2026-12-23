@@ -277,7 +277,12 @@
           <div class="dlabel">Reference files</div>
           <div class="muted" style="font-size:13.5px">Friday reads these when this mode is active. PDF, Word, and text files.</div>
           <div id="modeFiles"></div>
-          <div style="margin-top:10px"><button class="btn" id="attachFilesBtn">Attach files</button></div>
+          <div style="margin-top:10px"><button class="btn" id="attachFilesBtn">Attach files</button><button class="btn" id="prepBtn" style="margin-left:8px">Build prep brief</button></div>
+          <div id="prepOut" style="display:none;margin-top:12px">
+            <div class="dlabel">Prep brief</div>
+            <div class="card" style="white-space:pre-wrap;font-size:13.5px;line-height:1.55" id="prepText"></div>
+            <div style="margin-top:8px"><button class="btn" id="prepCopyBtn">Copy brief</button></div>
+          </div>
           <div class="dlabel">Your context</div>
           <textarea class="txt" id="modeContext" placeholder="Brief and position heavy. Your resume details go here, not in every answer."></textarea>
           <p class="muted" style="margin-top:14px">For a specific task, choose a template on the left or start with New Mode.</p>
@@ -382,6 +387,11 @@
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">The big one: updates, depth, and delivery<span class="lm">v0.8.0 · December 22, 2026</span></div>
+        <div class="ls">Friday updates itself, thinks deeper on demand, and gets out of your way faster.</div>
+        <ul><li>One-click updates: installed from a signed release, Friday downloads new versions in the background and installs them on restart</li><li>Lock answer in the bar freezes the answer you are reading; new answers wait behind a pill</li><li>Deep toggle in the bar and Session pane: slower answers from the strongest model your key can reach</li><li>Meeting heads-up: a notification and a one-tap start with the mode picked when a calendar meeting begins</li><li>Build prep brief in Modes turns a mode's attached files into a 90-second cheat sheet</li><li>Screen answers split into Solve, Explain, and Debug, in the bar and the Session pane</li><li>Delivery stats after each session: pace, filler words, speaking share, saved with the session notes</li><li>Emergency erase: Cmd+Shift+E stops everything, wipes the screen and session, and hides the bar</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Your modes, saved as you type<span class="lm">v0.7.3 · December 22, 2026</span></div>
         <div class="ls">Mode instructions now save themselves, separately for each mode, and modes you do not want can go.</div>
         <ul><li>Edit a mode's instructions and they save automatically, one copy per mode; switching modes never loses an edit</li><li>Modes you imported can be deleted for real; built-in modes can be hidden and brought back any time</li><li>The modes copied from Cluely live in a file on this Mac only, never in the app or online</li></ul>
@@ -455,6 +465,13 @@
 
     <div class="pane" id="pane-session">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">Session</span></div>
+      <div class="card" id="meetingBanner" style="display:none;border-color:#b98a2f;background:rgba(185,138,47,0.10)">
+        <div class="rowline">
+          <div class="grow"><div class="t" id="meetingBannerTitle">Meeting starting</div><div class="d" id="meetingBannerSub"></div></div>
+          <button class="btn primary" id="meetingStartBtn">Start session</button>
+          <button class="btn" id="meetingDismissBtn">Dismiss</button>
+        </div>
+      </div>
       <div class="card">
         <div class="rowline">
           <div class="grow"><div class="t">Microphone</div><div class="d">Your voice, transcribed as You.</div></div>
@@ -471,6 +488,10 @@
           <div class="grow"><div class="t">Auto-suggest answers</div><div class="d">When the other side finishes talking, Friday drafts a suggested reply on its own.</div></div>
           <label class="toggle"><input type="checkbox" id="tglAutoSuggest"><span class="track"></span></label>
         </div>
+        <div class="rowline">
+          <div class="grow"><div class="t">Deep answers</div><div class="d">Slower answers from the strongest model your key can reach. The Deep button in the bar flips the same switch.</div></div>
+          <label class="toggle"><input type="checkbox" id="tglDeep"><span class="track"></span></label>
+        </div>
       </div>
       <h2 class="section">Live transcript</h2>
       <div class="card"><div id="transcript"></div></div>
@@ -480,12 +501,18 @@
         <button class="btn primary" data-action="suggest">Suggest</button>
         <button class="btn" data-action="ask">Ask (full)</button>
         <button class="btn" id="shotBtn">Capture screen</button>
-        <button class="btn" data-action="screen">Screen answer</button>
+        <button class="btn" data-action="screen-solve">Solve screen</button>
+        <button class="btn" data-action="screen-explain">Explain screen</button>
+        <button class="btn" data-action="screen-debug">Debug screen</button>
         <button class="btn" data-action="notes">Notes</button>
         <button class="btn" id="saveSessionBtn">Save session</button>
       </div>
       <h2 class="section">Answer</h2>
       <div class="card"><div id="answer"></div></div>
+      <div class="card" id="sessionStatsCard" style="display:none;margin-top:12px">
+        <div class="t" style="font-size:14.5px;font-weight:600">Your delivery</div>
+        <div class="d" id="sessionStats" style="margin-top:4px"></div>
+      </div>
     </div>
   </div>
 </div>

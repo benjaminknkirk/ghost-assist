@@ -14,10 +14,73 @@ function askNow() {
   const text = $("ask").value.trim();
   openPanel();
   streamingAnswerText = "";
+  pendingChunks = "";
   $("status").textContent = "Thinking";
   window.ghost.overlayAction("ask", text);
   if (text) $("ask").value = "";
 }
+
+// ---------- Deep toggle ----------
+// Deep answers use the strongest model the saved key can reach and
+// take longer. The flag lives in the control window, which runs the
+// actions; the bar just flips it.
+let deepOn = false;
+$("deepBtn").addEventListener("click", () => {
+  deepOn = !deepOn;
+  $("deepBtn").classList.toggle("active", deepOn);
+  window.ghost.overlayAction("deep", deepOn ? "1" : "");
+});
+
+// ---------- Screen intents ----------
+// One screenshot, three kinds of answer. The chips route to the
+// control window like every other action.
+document.querySelectorAll(".ichip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    openPanel();
+    pendingChunks = "";
+    $("status").textContent = "Thinking";
+    window.ghost.overlayAction(chip.dataset.intent, "");
+  });
+});
+
+// ---------- Answer lock ----------
+// Locking freezes the answer on screen. New answers collect behind
+// the pill instead of scrolling the one being read away.
+let answerLocked = false;
+let pendingAnswer = null;
+let pendingAction = "";
+let pendingChunks = "";
+
+function showAnswer(action, text) {
+  streamingAnswerText = "";
+  $("answer").textContent = text;
+  historyItems.unshift((action || "answer") + ": " + text);
+  if (historyItems.length > 12) historyItems.pop();
+  $("history").innerHTML = "";
+  for (const h of historyItems.slice(1)) {
+    const div = document.createElement("div");
+    div.className = "histItem";
+    div.textContent = h;
+    $("history").appendChild(div);
+  }
+}
+
+function flushPending() {
+  if (pendingAnswer === null) return;
+  const a = pendingAction, t = pendingAnswer;
+  pendingAnswer = null;
+  pendingChunks = "";
+  $("newAnswerPill").style.display = "none";
+  showAnswer(a, t);
+}
+
+$("lockBtn").addEventListener("click", () => {
+  answerLocked = !answerLocked;
+  $("lockBtn").classList.toggle("active", answerLocked);
+  $("lockBtn").textContent = answerLocked ? "Unlock answer" : "Lock answer";
+  if (!answerLocked) flushPending();
+});
+$("newAnswerPill").addEventListener("click", flushPending);
 
 $("sendBtn").addEventListener("click", askNow);
 $("ask").addEventListener("keydown", (e) => { if (e.key === "Enter") askNow(); });
@@ -40,22 +103,24 @@ $("eyeBtn").addEventListener("click", () => {
 
 window.ghost.on("ga:answerChunk", ({ text }) => {
   openPanel();
+  if (answerLocked) {
+    pendingChunks += text || "";
+    $("newAnswerPill").style.display = "";
+    return;
+  }
   streamingAnswerText += text || "";
   $("answer").textContent = streamingAnswerText;
 });
 window.ghost.on("ga:answer", ({ action, text }) => {
   openPanel();
-  streamingAnswerText = "";
-  $("answer").textContent = text;
-  historyItems.unshift((action || "answer") + ": " + text);
-  if (historyItems.length > 12) historyItems.pop();
-  $("history").innerHTML = "";
-  for (const h of historyItems.slice(1)) {
-    const div = document.createElement("div");
-    div.className = "histItem";
-    div.textContent = h;
-    $("history").appendChild(div);
+  if (answerLocked) {
+    pendingAnswer = text;
+    pendingAction = action || "";
+    pendingChunks = "";
+    $("newAnswerPill").style.display = "";
+    return;
   }
+  showAnswer(action, text);
 });
 window.ghost.on("ga:status", (s) => { $("status").textContent = s; });
 
@@ -174,4 +239,4 @@ window.ghost.on("ga:listening", (p) => {
 });
 
 window.ghost.on("ga:scroll", (dir) => { $("panel").scrollBy({ top: dir * 120, behavior: "smooth" }); });
-window.ghost.on("ga:clear", () => { streamingAnswerText = ""; $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; interimLines.you = ""; interimLines.them = ""; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });
+window.ghost.on("ga:clear", () => { streamingAnswerText = ""; answerLocked = false; pendingAnswer = null; pendingChunks = ""; $("newAnswerPill").style.display = "none"; $("lockBtn").classList.remove("active"); $("lockBtn").textContent = "Lock answer"; $("answer").textContent = "New chat. Ask anything above, or press the waveform for a suggestion."; $("history").innerHTML = ""; historyItems.length = 0; transcriptStore.length = 0; interimLines.you = ""; interimLines.them = ""; if ($("transcriptPanel").classList.contains("open")) renderTranscript(); });

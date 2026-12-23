@@ -32,6 +32,18 @@ const ACTIONS = {
     label: "Screen",
     instruction: "The user is sharing a screenshot. Read everything visible, identify what it is (problem, error, slide, diagram, doc), and answer it directly. For code: approach, solution, complexity. For anything else: what it shows, the answer, and the key points."
   },
+  "screen-solve": {
+    label: "Solve",
+    instruction: "The user is sharing a screenshot of a problem to solve: a coding question, a case, a math or logic problem, a question on a slide. Solve it. Output: the approach in one line, then the full worked solution, then the final answer stated plainly. For code include time and space complexity. Do not explain the screenshot itself, just solve what is on it."
+  },
+  "screen-explain": {
+    label: "Explain",
+    instruction: "The user is sharing a screenshot they want explained: a slide, diagram, chart, doc, or code. Explain what it means in plain words, one piece at a time: what it is, the main idea, why it matters, and any term or number worth remembering. Keep it simple enough to repeat out loud."
+  },
+  "screen-debug": {
+    label: "Debug",
+    instruction: "The user is sharing a screenshot of something broken: an error message, failing code, a bad output. Find the problem. Output: what is wrong and where, why it is happening, and the exact fix, with corrected code or steps. If the screenshot does not show enough to be sure, say what is most likely and what to check next."
+  },
   notes: {
     label: "Notes",
     instruction: "Turn the transcript below into clean notes with exactly these parts: Key points, Decisions, Action items with owners if named, Open questions, Next steps. Do not add anything that was not said."

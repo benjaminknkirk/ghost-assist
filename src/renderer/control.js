@@ -477,10 +477,11 @@ $("saveBtn").addEventListener("click", saveAll);
 ["tglLogin", "tglMeet", "tglUndetect", "tglSysAudio", "tglAutoSuggest"].forEach(id => $(id).addEventListener("change", saveAll));
 
 $("updateBtn").addEventListener("click", async () => {
+  if (updateDownloaded) { await window.ghost.installUpdate(); return; }
   $("status").textContent = "Checking";
   const info = await window.ghost.checkUpdate();
   $("status").textContent = info ? "Update ready: " + info.version : "Up to date";
-  if (info) { goToPane("session"); $("answer").textContent = "Update ready: " + info.version + "\n" + info.url; }
+  if (info) { goToPane("session"); $("answer").textContent = "Update ready: " + info.version + "\n" + (info.url || "Downloading in the background if this copy of Friday can update itself."); }
 });
 $("quitBtn").addEventListener("click", () => window.ghost.quit());
 $("logOutBtn").addEventListener("click", async () => { await window.ghost.clearKeys(); $("status").textContent = "Keys removed"; loadSettings(); });
@@ -617,7 +618,33 @@ function stopListening() {
   haltCapture();
   listening = false; paused = false; $("status").textContent = "Stopped";
   stopSessionClock();
+  const st = deliveryStats();
+  if (st) { $("sessionStats").textContent = st.text; $("sessionStatsCard").style.display = ""; }
   saveSession(false);
+}
+
+// ---------- Delivery stats ----------
+// From your own channel only: how much you talked, how much of the
+// conversation that was, and how often filler words showed up.
+// Saved with the session notes so the trend is there to see.
+const FILLER_PATTERNS = [/\bum+\b/gi, /\buh+\b/gi, /\berm\b/gi, /\byou know\b/gi, /\bi mean\b/gi, /\bkind of\b/gi, /\bsort of\b/gi, /\bbasically\b/gi, /\bactually\b/gi, /\bliterally\b/gi];
+
+function deliveryStats() {
+  const count = (l) => (l.text || "").trim().split(/\s+/).filter(Boolean).length;
+  const mine = transcriptLines.filter(l => l.speaker === "you" && l.text && l.text.trim());
+  if (!mine.length) return null;
+  const words = mine.reduce((n, l) => n + count(l), 0);
+  const totalWords = transcriptLines.filter(l => l.text && l.text.trim()).reduce((n, l) => n + count(l), 0);
+  let fillers = 0;
+  for (const l of mine) for (const re of FILLER_PATTERNS) { const m = l.text.match(re); if (m) fillers += m.length; }
+  const timed = mine.filter(l => typeof l.atMs === "number");
+  const spanMin = timed.length > 1 ? (timed[timed.length - 1].atMs - timed[0].atMs) / 60000 : 0;
+  const share = totalWords ? Math.round(100 * words / totalWords) : 0;
+  const longest = mine.reduce((n, l) => Math.max(n, count(l)), 0);
+  let text = "You spoke " + words + " words, " + share + "% of the conversation. Filler words: " + fillers + ".";
+  if (spanMin >= 0.5) text += " Across the " + spanMin.toFixed(1) + " minutes you were speaking, that is about " + Math.round(words / spanMin) + " words per minute and " + (fillers / spanMin).toFixed(1) + " fillers per minute.";
+  text += " Longest single turn: " + longest + " words.";
+  return { text, words, fillers, share };
 }
 $("startBtn").addEventListener("click", () => startListening().catch(e => { $("status").textContent = e.message; }));
 $("pauseBtn").addEventListener("click", () => { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); });
@@ -633,7 +660,8 @@ async function saveSession(manual) {
     return;
   }
   try {
-    const res = await window.ghost.saveSession({ lines, answers: sessionAnswers });
+    const st = deliveryStats();
+    const res = await window.ghost.saveSession({ lines, answers: sessionAnswers, stats: st ? st.text : "" });
     if (res && res.path) {
       const shown = "Saved: " + res.path;
       $("status").textContent = shown;
@@ -673,14 +701,20 @@ function maybeAutoSuggest() {
   }, 1200);
 }
 
+// ---------- Deep answers ----------
+// One flag, two switches: the toggle here and the Deep button in
+// the bar both set it, and every action call carries it to main.
+let deepMode = false;
+$("tglDeep").addEventListener("change", () => { deepMode = $("tglDeep").checked; });
+
 async function runAction(action, extra) {
   if (answerInFlight) return;
-  if (action === "screen") { try { await window.ghost.screenshot(); } catch {} }
+  if (action.startsWith("screen")) { try { await window.ghost.screenshot(); } catch {} }
   answerInFlight = true;
   streamingAnswerText = "";
-  $("status").textContent = "Thinking";
+  $("status").textContent = deepMode ? "Thinking deeply" : "Thinking";
   try {
-    const text = await window.ghost.action(action, transcriptText(), extra || $("extra").value);
+    const text = await window.ghost.action(action, transcriptText(), extra || $("extra").value, { deep: deepMode });
     $("answer").textContent = text;
     // The main process sends the closing status itself ("Ready", or a
     // note naming the fallback provider that stepped in).
@@ -708,15 +742,105 @@ window.ghost.on("ga:status", (s) => { $("status").textContent = s; });
 window.ghost.on("ga:hotkey", (payload) => {
   const action = typeof payload === "string" ? payload : payload.action;
   const extra = typeof payload === "string" ? "" : (payload.extra || "");
+  if (action === "deep") { deepMode = extra === "1"; const t = $("tglDeep"); if (t) t.checked = deepMode; $("status").textContent = deepMode ? "Deep answers on" : "Deep answers off"; return; }
+  if (action === "erase") {
+    haltCapture();
+    listening = false; paused = false;
+    stopSessionClock();
+    transcriptLines.length = 0; sessionAnswers.length = 0;
+    renderTranscript();
+    $("answer").textContent = "";
+    $("sessionStatsCard").style.display = "none";
+    window.ghost.listening({ state: "idle" });
+    $("status").textContent = "Erased";
+    return;
+  }
   if (action === "session") { listening ? stopListening() : startListening().catch(e => { $("status").textContent = e.message; }); return; }
   if (action === "pause") { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); return; }
   if (action === "newchat") { transcriptLines.length = 0; sessionAnswers.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
   goToPane("session");
   runAction(action, extra);
 });
+let updateDownloaded = false;
 window.ghost.on("ga:update", (info) => {
-  $("status").textContent = "Update ready: " + info.version;
-  $("answer").textContent = "A new Friday version is ready: " + info.version + "\nOpen the release, download the dmg, and drag it over the old app in Applications. Your settings and keys are kept.\n" + info.url;
+  if (!info) return;
+  if (info.state === "downloaded") {
+    updateDownloaded = true;
+    $("updateBtn").textContent = "Restart to update";
+    $("status").textContent = "Update downloaded: " + (info.version || "");
+    $("answer").textContent = "Friday " + (info.version || "") + " is downloaded and ready. Restart to update from Settings, or just quit Friday and reopen it, the new version installs itself.";
+    return;
+  }
+  if (info.state === "available") { $("status").textContent = "Downloading update " + (info.version || ""); return; }
+  if (info.state === "progress") { $("status").textContent = "Downloading update, " + (info.percent || 0) + "%"; return; }
+  if (info.state) return; // "none", and "error" from ad-hoc local builds: stay quiet
+  if (info.version) {
+    $("status").textContent = "Update ready: " + info.version;
+    $("answer").textContent = "A new Friday version is ready: " + info.version + "\nOpen the release, download the dmg, and drag it over the old app in Applications. Your settings and keys are kept.\n" + info.url;
+  }
+});
+
+// ---------- Meeting heads-up ----------
+// Main watches the calendar and pings when a meeting starts. The
+// banner offers a one-tap start with the mode picked from the title.
+function pickModeForTitle(title) {
+  const t = " " + String(title || "").toLowerCase() + " ";
+  const rules = [
+    [/jim|brasher|carter/, "local-jim-brasher"],
+    [/ucaa|inside visit|\btiv\b|cooper/, "local-tiv-ucaa"],
+    [/interview/, "local-interview"],
+    [/lecture|class|course|mgmt|msba|seminar/, "local-lecture"],
+    [/recruit/, "local-recruiter"],
+    [/sales/, "local-sales"]
+  ];
+  for (const [re, key] of rules) if (re.test(t) && MODES[key]) return key;
+  let best = null, bestScore = 0;
+  for (const [key, m] of Object.entries(MODES)) {
+    const words = m.label.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3);
+    const score = words.filter(w => t.includes(w)).length;
+    if (score > bestScore) { bestScore = score; best = key; }
+  }
+  return best || (MODES.teammeet ? "teammeet" : "general");
+}
+
+let bannerModeKey = "general";
+window.ghost.on("ga:meetingSoon", (payload) => {
+  if (!payload || listening) return;
+  bannerModeKey = pickModeForTitle(payload.title);
+  const label = MODES[bannerModeKey] ? MODES[bannerModeKey].label : "General";
+  $("meetingBannerTitle").textContent = "Starting now: " + payload.title;
+  $("meetingBannerSub").textContent = "One tap starts the session with " + label + " active.";
+  $("meetingStartBtn").textContent = "Start with " + label;
+  $("meetingBanner").style.display = "";
+});
+$("meetingDismissBtn").addEventListener("click", () => { $("meetingBanner").style.display = "none"; });
+$("meetingStartBtn").addEventListener("click", async () => {
+  $("meetingBanner").style.display = "none";
+  previewMode(bannerModeKey);
+  await saveAll();
+  goToPane("session");
+  startListening().catch(e => { $("status").textContent = e.message; });
+});
+
+// ---------- Prep brief ----------
+$("prepBtn").addEventListener("click", async () => {
+  const key = currentMode;
+  const info = latestFileInfo[key] || [];
+  $("prepOut").style.display = "";
+  if (!info.length) {
+    $("prepText").textContent = "Attach a file to this mode first (a resume, a job description, notes), then build the brief.";
+    return;
+  }
+  $("prepText").textContent = "Building your brief...";
+  try {
+    const res = await window.ghost.prepBrief({ modeKey: key, label: MODES[key].label, instr: effectiveInstr(key) });
+    $("prepText").textContent = (res && res.text) || "No brief came back.";
+  } catch (e) {
+    $("prepText").textContent = "Prep failed: " + e.message;
+  }
+});
+$("prepCopyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("prepText").textContent); $("status").textContent = "Brief copied"; } catch {}
 });
 
 window.ghost.getVersion().then(v => {

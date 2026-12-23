@@ -54,6 +54,11 @@
       "icon": "build/icon.png"
     },
     "productName": "Friday",
+    "publish": {
+      "provider": "github",
+      "owner": "benjaminknkirk",
+      "repo": "ghost-assist"
+    },
     "win": {
       "target": [
         "nsis"
@@ -77,8 +82,9 @@
     "predist:mac:dir": "npm run build:sysaudio",
     "start": "electron ."
   },
-  "version": "0.7.3",
+  "version": "0.8.0",
   "dependencies": {
+    "electron-updater": "^6.3.9",
     "mammoth": "^1.13.1",
     "pdf-parse": "^2.4.5",
     "ws": "^8.18.0"

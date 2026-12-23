@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("ghost", {
   sttStart: () => ipcRenderer.invoke("ga:sttStart"),
   sttStop: () => ipcRenderer.invoke("ga:sttStop"),
   streamAudio: (buf) => ipcRenderer.send("ga:sttAudio", buf),
-  action: (action, transcript, extra) => ipcRenderer.invoke("ga:action", { action, transcript, extra }),
+  action: (action, transcript, extra, opts) => ipcRenderer.invoke("ga:action", { action, transcript, extra, opts }),
   screenshot: () => ipcRenderer.invoke("ga:screenshot"),
   setOpacity: (v) => ipcRenderer.invoke("ga:setOpacity", v),
   quit: () => ipcRenderer.invoke("ga:quit"),
@@ -25,13 +25,15 @@ contextBridge.exposeInMainWorld("ghost", {
   pickFiles: (modeKey) => ipcRenderer.invoke("ga:pickFiles", modeKey),
   removeFile: (modeKey, index) => ipcRenderer.invoke("ga:removeFile", { modeKey, index }),
   deleteLocalMode: (key) => ipcRenderer.invoke("ga:deleteLocalMode", key),
+  prepBrief: (payload) => ipcRenderer.invoke("ga:prepBrief", payload),
+  installUpdate: () => ipcRenderer.invoke("ga:installUpdate"),
   saveSession: (payload) => ipcRenderer.invoke("ga:saveSession", payload),
   getVersion: () => ipcRenderer.invoke("ga:version"),
   quit: () => ipcRenderer.invoke("ga:quit"),
   clearKeys: () => ipcRenderer.invoke("ga:clearKeys"),
   wipe: () => ipcRenderer.invoke("ga:wipe"),
   on: (channel, fn) => {
-    const allowed = ["ga:answer", "ga:answerChunk", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening", "ga:sttResult", "ga:sttError"];
+    const allowed = ["ga:answer", "ga:answerChunk", "ga:status", "ga:hotkey", "ga:transcript", "ga:update", "ga:listening", "ga:sttResult", "ga:sttError", "ga:meetingSoon", "ga:clear", "ga:scroll"];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   }
 });

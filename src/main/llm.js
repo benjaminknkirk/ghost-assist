@@ -17,8 +17,8 @@ function modelFor(settings, provider) {
   return DEFAULT_MODELS[provider] || settings.llmModel;
 }
 
-function argsFor(settings, getKey, provider, system, user, imageBase64) {
-  const model = modelFor(settings, provider);
+function argsFor(settings, getKey, provider, system, user, imageBase64, modelOverride) {
+  const model = modelOverride || modelFor(settings, provider);
   if (provider === "gemini") return { key: getKey(settings, "gemini"), model, system, user, imageBase64 };
   if (provider === "anthropic") return { key: getKey(settings, "anthropic"), model, system, user, imageBase64 };
   if (provider === "ollama") return { key: "", model, system, user, imageBase64, baseUrl: "http://localhost:11434/v1" };
@@ -74,9 +74,10 @@ function callWithProvider(provider, args) {
   return callOpenAICompatible(args); // openai and ollama share this shape
 }
 
-async function answer({ settings, getKey, system, user, imageBase64 }) {
+async function answer({ settings, getKey, system, user, imageBase64, deep }) {
   const p = settings.llmProvider;
-  return callWithProvider(p, argsFor(settings, getKey, p, system, user, imageBase64));
+  const override = deep ? await deepModelFor(settings, getKey, p) : null;
+  return callWithProvider(p, argsFor(settings, getKey, p, system, user, imageBase64, override));
 }
 
 // ---------- Streaming calls ----------
@@ -176,8 +177,31 @@ function streamWithProvider(provider, args, onDelta) {
 // producing a single token, make the plain call instead. A stream that
 // fails mid-answer keeps its error, since half an answer is already on
 // screen and quietly restarting would garble it.
-async function attemptProvider(provider, { settings, getKey, system, user, imageBase64 }, onDelta) {
-  const args = argsFor(settings, getKey, provider, system, user, imageBase64);
+// ---------- Deep mode ----------
+// Deep answers trade speed for the strongest model the key can use.
+// The pick comes from the provider's own live model list, cached for
+// a few minutes: a pro or flagship tier when one exists, otherwise
+// the first model that is not a flash, mini, nano, or lite variant.
+const models = require("./models");
+const deepCache = new Map();
+
+async function deepModelFor(settings, getKey, provider) {
+  const hit = deepCache.get(provider);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.model;
+  let model = null;
+  try {
+    const list = await models.listModels(settings, getKey, provider);
+    model = list.find(m => /pro|opus/i.test(m) && !/flash/i.test(m))
+      || list.find(m => !/flash|mini|nano|lite|haiku/i.test(m))
+      || null;
+  } catch { model = null; }
+  deepCache.set(provider, { at: Date.now(), model });
+  return model;
+}
+
+async function attemptProvider(provider, { settings, getKey, system, user, imageBase64, deep }, onDelta) {
+  const override = deep ? await deepModelFor(settings, getKey, provider) : null;
+  const args = argsFor(settings, getKey, provider, system, user, imageBase64, override);
   let produced = false;
   const tracking = (d) => { if (d) { produced = true; onDelta(d); } };
   try {
@@ -192,7 +216,7 @@ async function attemptProvider(provider, { settings, getKey, system, user, image
 // yet, try the other keyed providers in a fixed order. Ollama joins in
 // only when it is the selected provider (it has no key to check).
 // Returns { text, providerUsed, failedProvider }.
-async function answerWithFallback({ settings, getKey, system, user, imageBase64, onDelta }) {
+async function answerWithFallback({ settings, getKey, system, user, imageBase64, onDelta, deep }) {
   const selected = settings.llmProvider || "gemini";
   const order = [selected];
   for (const p of ["gemini", "openai", "anthropic"]) {
@@ -203,7 +227,7 @@ async function answerWithFallback({ settings, getKey, system, user, imageBase64,
   let firstError = null;
   for (const provider of order) {
     try {
-      const text = await attemptProvider(provider, { settings, getKey, system, user, imageBase64 }, tracking);
+      const text = await attemptProvider(provider, { settings, getKey, system, user, imageBase64, deep }, tracking);
       return { text, providerUsed: provider, failedProvider: provider === selected ? null : selected };
     } catch (err) {
       if (!firstError) firstError = err;
