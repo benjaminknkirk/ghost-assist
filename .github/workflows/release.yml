@@ -47,4 +47,5 @@ jobs:
           files: |
             dist/*.dmg
             dist/*.zip
+            dist/latest-mac.yml
           fail_on_unmatched_files: false
