@@ -193,9 +193,10 @@ $("transcriptBtn").addEventListener("click", () => {
 });
 
 window.ghost.on("ga:transcript", (p) => {
-  if (!p || !Array.isArray(p.lines)) return;
-  transcriptStore.length = 0;
-  for (const l of p.lines) transcriptStore.push(l);
+  if (!p) return;
+  if (p.reset || Array.isArray(p.lines)) transcriptStore.length = 0;
+  const incoming = Array.isArray(p.append) ? p.append : (Array.isArray(p.lines) ? p.lines : []);
+  for (const l of incoming) transcriptStore.push(l);
   if (p.interims && typeof p.interims === "object") {
     interimLines.you = p.interims.you || "";
     interimLines.them = p.interims.them || "";

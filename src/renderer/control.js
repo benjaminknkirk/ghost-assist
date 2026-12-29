@@ -337,15 +337,45 @@ const interimBySpeaker = { you: "", them: "" };
 function speakerLabel(speaker) {
   return speaker === "you" ? "You: " : speaker === "sys" ? "" : "Them: ";
 }
+// Incremental rendering (v0.8.3): interims arrive several times a
+// second, and rebuilding the whole transcript for each one froze the
+// window solid in long sessions. Committed lines are appended as
+// text nodes, the in-progress line lives in its own small element,
+// bursts are coalesced to one paint per frame, and the overlay gets
+// only the lines it has not seen yet.
+let renderedCommitted = 0;
+let sentCommitted = 0;
+let renderQueued = false;
 function renderTranscript() {
-  const lines = transcriptLines.map(l => speakerLabel(l.speaker) + l.text);
-  for (const speaker of ["you", "them"]) {
-    if (interimBySpeaker[speaker]) lines.push(speakerLabel(speaker) + interimBySpeaker[speaker]);
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderTranscriptNow(); });
+}
+function renderTranscriptNow() {
+  const box = $("transcript");
+  if (transcriptLines.length < renderedCommitted) { box.textContent = ""; renderedCommitted = 0; }
+  while (renderedCommitted < transcriptLines.length) {
+    const l = transcriptLines[renderedCommitted];
+    box.appendChild(document.createTextNode((renderedCommitted ? "\n" : "") + speakerLabel(l.speaker) + l.text));
+    renderedCommitted++;
   }
-  $("transcript").textContent = lines.join("\n");
+  let interimEl = $("transcriptInterim");
+  if (!interimEl) {
+    interimEl = document.createElement("div");
+    interimEl.id = "transcriptInterim";
+    box.after(interimEl);
+  }
+  const parts = [];
+  for (const speaker of ["you", "them"]) {
+    if (interimBySpeaker[speaker]) parts.push(speakerLabel(speaker) + interimBySpeaker[speaker]);
+  }
+  interimEl.textContent = parts.join("\n");
   if (window.ghost.transcript) {
+    const reset = sentCommitted > transcriptLines.length;
+    const append = reset ? transcriptLines.slice() : transcriptLines.slice(sentCommitted);
+    sentCommitted = transcriptLines.length;
     window.ghost.transcript({
-      lines: transcriptLines,
+      append, reset,
       interim: interimBySpeaker.you || interimBySpeaker.them || "",
       interims: { ...interimBySpeaker }
     });
@@ -603,6 +633,7 @@ async function startListening() {
   listening = true;
   $("status").textContent = "Listening";
   startSessionClock();
+  startAutosave();
 }
 async function resumeListening() {
   if (!paused) return;
@@ -626,7 +657,8 @@ function pauseListening() {
   $("status").textContent = "Paused";
 }
 function stopListening() {
-  haltCapture();
+  try { haltCapture(); } catch {}
+  stopAutosave();
   listening = false; paused = false; $("status").textContent = "Stopped";
   stopSessionClock();
   const st = deliveryStats();
@@ -684,6 +716,25 @@ async function saveSession(manual) {
     if (manual) $("status").textContent = "Save failed: " + e.message;
   }
 }
+
+// ---------- Autosave ----------
+// Every minute during a session, the transcript so far is written
+// to one autosave file, so a frozen or crashed window can lose at
+// most the last minute instead of the whole meeting (v0.8.3). The
+// main process deletes the autosave when a session saves for real.
+let autosaveTimer = null;
+let lastAutosavedCount = 0;
+function startAutosave() {
+  stopAutosave();
+  autosaveTimer = setInterval(() => {
+    if (!listening || transcriptLines.length <= lastAutosavedCount) return;
+    lastAutosavedCount = transcriptLines.length;
+    const lines = transcriptLines.filter(l => l.text && l.text.trim());
+    if (!lines.length) return;
+    window.ghost.saveSession({ lines, answers: sessionAnswers, stats: "", autosave: true }).catch(() => {});
+  }, 60000);
+}
+function stopAutosave() { if (autosaveTimer) { clearInterval(autosaveTimer); autosaveTimer = null; } }
 $("saveSessionBtn").addEventListener("click", () => saveSession(true));
 $("testMicBtn").addEventListener("click", async () => {
   $("micStatus").textContent = "Listening for 3 seconds, say something";
@@ -755,7 +806,9 @@ window.ghost.on("ga:hotkey", (payload) => {
   const extra = typeof payload === "string" ? "" : (payload.extra || "");
   if (action === "deep") { deepMode = extra === "1"; const t = $("tglDeep"); if (t) t.checked = deepMode; $("status").textContent = deepMode ? "Deep answers on" : "Deep answers off"; return; }
   if (action === "erase") {
-    haltCapture();
+    try { haltCapture(); } catch {}
+    stopAutosave();
+    lastAutosavedCount = 0;
     listening = false; paused = false;
     stopSessionClock();
     transcriptLines.length = 0; sessionAnswers.length = 0;
@@ -768,7 +821,7 @@ window.ghost.on("ga:hotkey", (payload) => {
   }
   if (action === "session") { listening ? stopListening() : startListening().catch(e => { $("status").textContent = e.message; }); return; }
   if (action === "pause") { if (paused) resumeListening().catch(e => { $("status").textContent = e.message; }); else pauseListening(); return; }
-  if (action === "newchat") { transcriptLines.length = 0; sessionAnswers.length = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
+  if (action === "newchat") { transcriptLines.length = 0; sessionAnswers.length = 0; lastAutosavedCount = 0; renderTranscript(); $("answer").textContent = ""; $("status").textContent = "New chat"; return; }
   goToPane("session");
   runAction(action, extra);
 });

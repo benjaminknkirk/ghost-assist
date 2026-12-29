@@ -473,9 +473,15 @@ app.whenReady().then(() => {
     const safeTitle = String(title).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim() || "Session";
     const dir = path.join(app.getPath("documents"), "Friday Sessions");
     fs.mkdirSync(dir, { recursive: true });
-    let file = path.join(dir, stamp + " " + safeTitle + ".md");
-    if (fs.existsSync(file)) {
-      file = path.join(dir, stamp + " " + safeTitle + " " + pad(now.getSeconds()) + "s.md");
+    const autosavePath = path.join(dir, "Friday Autosave (latest session).md");
+    let file;
+    if (payload && payload.autosave) {
+      file = autosavePath;
+    } else {
+      file = path.join(dir, stamp + " " + safeTitle + ".md");
+      if (fs.existsSync(file)) {
+        file = path.join(dir, stamp + " " + safeTitle + " " + pad(now.getSeconds()) + "s.md");
+      }
     }
     const out = [];
     out.push("# " + title);
@@ -508,6 +514,7 @@ app.whenReady().then(() => {
       }
     }
     fs.writeFileSync(file, out.join("\n"), "utf8");
+    if (!(payload && payload.autosave)) { try { fs.unlinkSync(autosavePath); } catch {} }
     return { path: file };
   });
   ipcMain.handle("ga:action", async (_e, { action, transcript, extra, opts }) => runAction(action, transcript, extra, opts));

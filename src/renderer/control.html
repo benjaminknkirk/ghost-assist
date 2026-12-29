@@ -71,6 +71,7 @@
   select.txt option { color: #111; }
   input.txt.inline { width: auto; flex: 1; }
   #transcript, #answer { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; padding: 10px 0; }
+  #transcriptInterim { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5; opacity: 0.6; }
   #transcript { max-height: 200px; overflow: auto; }
   .muted { color: var(--muted); font-size: 12.5px; }
   .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
@@ -386,6 +387,11 @@
 
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">Long sessions can no longer freeze the window<span class="lm">v0.8.3 · December 29, 2026</span></div>
+        <div class="ls">The transcript view used to rebuild itself in full for every partial line, and after about two hours the window drowned and stopped answering its own buttons.</div>
+        <ul><li>Transcript lines now appear one at a time as they land, and the line still being spoken updates in place</li><li>During any session, Friday quietly autosaves the transcript every minute to Friday Autosave (latest session) in your Friday Sessions folder, so a freeze or crash can cost at most the last minute</li><li>The autosave removes itself when a session ends and saves normally</li></ul>
+      </div></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Room for large context<span class="lm">v0.8.2 · December 29, 2026</span></div>
         <div class="ls">Mode files no longer stop at a few pages.</div>
