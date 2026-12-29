@@ -161,9 +161,19 @@ function fmtElapsed(ms) {
 // Files attached to a mode in Settings (a resume for Interview, say).
 // Only the extracted text is kept, in settings, and it is fed to the
 // model as reference whenever that mode is active.
-const MAX_FILE_CHARS = 30000;
-const MAX_FILES_PER_MODE = 5;
-const MAX_REFERENCE_CHARS = 40000;
+const MAX_FILE_CHARS = 500000;
+const MAX_FILES_PER_MODE = 10;
+// How much reference text one request may carry, sized to the active
+// provider's context window at roughly 4 characters per token and
+// kept well under each limit, so the transcript, the mode
+// instructions, and the answer itself still fit alongside it.
+function referenceBudgetChars() {
+  const provider = (settings && settings.llmProvider) || "gemini";
+  if (provider === "gemini") return 2000000;
+  if (provider === "anthropic") return 600000;
+  if (provider === "openai") return 400000;
+  return 100000;
+}
 
 async function extractFileText(filePath) {
   const ext = path.extname(filePath).toLowerCase();
@@ -199,10 +209,11 @@ function modeFilesBlock() {
   const list = (settings && settings.files && settings.files[settings.activeMode]) || [];
   if (!list.length) return "";
   const parts = [];
+  const budget = referenceBudgetChars();
   let total = 0;
   for (const f of list) {
-    if (total >= MAX_REFERENCE_CHARS) break;
-    const text = String(f.text || "").slice(0, MAX_REFERENCE_CHARS - total);
+    if (total >= budget) break;
+    const text = String(f.text || "").slice(0, budget - total);
     if (!text) continue;
     parts.push("----- Reference file: " + f.name + " -----\n" + text);
     total += text.length;
@@ -507,10 +518,11 @@ app.whenReady().then(() => {
     const files = (settings.files && settings.files[key]) || [];
     if (!files.length) throw new Error("Attach a file to this mode first, then build the brief.");
     const parts = [];
+    const budget = referenceBudgetChars();
     let total = 0;
     for (const f of files) {
-      if (total >= MAX_REFERENCE_CHARS) break;
-      const text = String(f.text || "").slice(0, MAX_REFERENCE_CHARS - total);
+      if (total >= budget) break;
+      const text = String(f.text || "").slice(0, budget - total);
       if (!text) continue;
       parts.push("----- " + f.name + " -----\n" + text);
       total += text.length;
