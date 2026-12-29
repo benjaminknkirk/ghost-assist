@@ -80,9 +80,10 @@
     "dist:mac": "electron-builder --mac dmg zip",
     "dist:mac:dir": "electron-builder --mac dir",
     "predist:mac:dir": "npm run build:sysaudio",
+    "predist:mac": "npm run build:sysaudio",
     "start": "electron ."
   },
-  "version": "0.8.3",
+  "version": "0.8.4",
   "dependencies": {
     "electron-updater": "^6.3.9",
     "mammoth": "^1.13.1",

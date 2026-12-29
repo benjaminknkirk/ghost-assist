@@ -388,6 +388,11 @@
     <div class="pane" id="pane-about">
       <div class="topbar"><span class="chevs"><span>&#8249;</span><span>&#8250;</span></span><span class="ptitle">About</span></div>
       <div class="logCard"><span class="lic">&#128196;</span><div>
+        <div class="lh">The other side of the call is a speaker again<span class="lm">v0.8.4 · December 29, 2026</span></div>
+        <div class="ls">The signed builds were silently missing the system audio helper, so only your microphone was ever transcribed and everything was labeled You.</div>
+        <ul><li>The helper that captures the other side now compiles into every signed release, the way it already did in local builds</li><li>With it present, the other side transcribes on its own channel and is labeled Them, and your mic stays You</li></ul>
+      </div></div>
+      <div class="logCard"><span class="lic">&#128196;</span><div>
         <div class="lh">Long sessions can no longer freeze the window<span class="lm">v0.8.3 · December 29, 2026</span></div>
         <div class="ls">The transcript view used to rebuild itself in full for every partial line, and after about two hours the window drowned and stopped answering its own buttons.</div>
         <ul><li>Transcript lines now appear one at a time as they land, and the line still being spoken updates in place</li><li>During any session, Friday quietly autosaves the transcript every minute to Friday Autosave (latest session) in your Friday Sessions folder, so a freeze or crash can cost at most the last minute</li><li>The autosave removes itself when a session ends and saves normally</li></ul>
